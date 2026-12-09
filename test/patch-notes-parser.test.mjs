@@ -4277,3 +4277,49 @@ test("does not recover emoji-only Arena minion rows as global changes", () => {
   assert.equal(changes.some((change) => change.entityKind === "system" && change.entityName === "Melee Minion" && change.scope?.type !== "game-mode"), false);
   assert.ok(changes.filter((change) => change.entityName === "Melee Minion").every((change) => change.scope?.modeSlugs.includes("arena")));
 });
+
+test("preserves the AAA ARAM champion rows after Riot's oversized 7.3h Easter egg heading", () => {
+  const champions = [
+    { slug: "aatrox", en: "Aatrox", ru: "Атрокс", deltas: [["75%", "85%"]] },
+    { slug: "lee-sin", en: "Lee Sin", ru: "Ли Син", deltas: [["70%", "80%"]] },
+    { slug: "khazix", en: "Kha'Zix", ru: "Ка'Зикс", deltas: [["70%", "80%"], ["100%", "90%"]] },
+    { slug: "evelynn", en: "Evelynn", ru: "Эвелинн", deltas: [["105%", "110%"], ["70%", "80%"]] },
+    { slug: "bard", en: "Bard", ru: "Бард", deltas: [["100", "75"], ["2", "1"]] },
+  ];
+  const english = ["en-us", "en", "AAA ARAM", "Mysterious Easter Egg Update", "Champion Balance Changes",
+    "Bard - Season-Exclusive Changes", "SYSTEM CHANGES", "Nexus Shield", "Damage Taken"];
+  const russian = ["ru-ru", "ru", "ААА ARAM", "Загадочное обновление особых сюрпризов", "Правки баланса чемпионов",
+    "Изменения Барда, эксклюзивные для сезона", "СИСТЕМНЫЕ ИЗМЕНЕНИЯ", "Щит Нексуса", "Получаемый урон"];
+
+  for (const [locale, lang, mode, easterEgg, balance, bardHeading, system, shield, stat] of [english, russian]) {
+    const catalog = {
+      ...emptyCatalog,
+      champions: new Map(champions.map(({ slug, en, ru, [lang]: localized }) => [
+        localized.toLowerCase().replace(/'/g, " "),
+        { slug, name: en, nameLocalizations: { "ru-ru": ru }, aliases: [en, ru] },
+      ])),
+    };
+    const list = (deltas) => `<ul>${deltas.map(([from, to]) => `<li>${stat}: ${from} → ${to}</li>`).join("")}</ul>`;
+    const mainHead = lang === "en" ? "GAME MODE CHANGES" : "ИЗМЕНЕНИЯ ИГРОВЫХ РЕЖИМОВ";
+    const body = `
+      <h2>${mainHead}</h2><h3>${mode}</h3>
+      <h1 class="oversized"><strong>${easterEgg}</strong></h1><p>New Easter egg.</p>
+      <h4>${balance}</h4><p>${bardHeading}</p>${list(champions.at(-1).deltas)}
+      ${champions.slice(0, -1).map((champion) => `<h5>${champion[lang]}</h5>${list(champion.deltas)}`).join("")}
+      <h2>${system}</h2><h3>${shield}</h3><p>${stat}: 20% → 30%</p>
+    `;
+    const parsed = parsePatchArticle(articleHtml("7.3h", locale, body, mainHead), "7.3h", locale, catalog);
+    assert.doesNotThrow(() => assertPatchArticleReadyForImport(parsed));
+    for (const { slug, deltas } of champions) {
+      const rows = parsed.changes.filter((row) => row.entitySlug === slug);
+      assert.ok(rows.length > 0, `${locale}: missing ${slug}`);
+      assert.ok(rows.every((row) => row.scope?.modeSlugs.includes("aaa-aram")), `${locale}: unscoped ${slug}`);
+      const numericDetails = rows.flatMap((row) => row.details.filter(({ before, after }) => before && after));
+      assert.deepEqual(numericDetails.map(({ before, after }) => [before, after]), deltas,
+        `${locale}: incorrect deltas for ${slug}`);
+    }
+    const shieldRow = parsed.changes.find((row) => row.details.some(({ before, after }) => before === "20%" && after === "30%"));
+    assert.ok(shieldRow, `${locale}: missing system row after AAA ARAM`);
+    assert.notEqual(shieldRow.scope?.type, "game-mode");
+  }
+});
