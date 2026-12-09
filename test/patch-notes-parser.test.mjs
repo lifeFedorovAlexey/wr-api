@@ -4323,3 +4323,35 @@ test("preserves the AAA ARAM champion rows after Riot's oversized 7.3h Easter eg
     assert.notEqual(shieldRow.scope?.type, "game-mode");
   }
 });
+
+test("does not mistake existing skin VFX improvements for new skins", () => {
+  const champions = new Map([
+    ["karma", { slug: "karma", name: "Karma", nameLocalizations: { "ru-ru": "Карма" } }],
+    ["warwick", { slug: "warwick", name: "Warwick", nameLocalizations: { "ru-ru": "Варвик" } }],
+    ["vayne", { slug: "vayne", name: "Vayne", nameLocalizations: { "ru-ru": "Вейн" } }],
+  ]);
+  const examples = [
+    ["en-us", "SYSTEM CHANGES", "Skin VFX Improvements", "Warwick", "Vayne",
+      "Warwick builds energy when he casts his 3rd ability. Once fully charged, releasing the ability can fear nearby enemies.",
+      "Updated Vayne's basic attack visual effects across all skins."],
+    ["ru-ru", "СИСТЕМНЫЕ ИЗМЕНЕНИЯ", "Улучшение визуальных эффектов образов", "Варвик", "Вейн",
+      "Улучшены визуальные эффекты 3-го умения у всех образов Варвика.",
+      "Улучшены визуальные эффекты автоатак у всех образов Вейн."],
+  ];
+  for (const [locale, system, vfx, warwick, vayne, first, second] of examples) {
+    const changes = parseChanges("7.3h", locale, `
+      <h2>${system}</h2><h3>${vfx}</h3>
+      <h4>${warwick}</h4><p>${first}</p>
+      <h4>${vayne}</h4><p>${second}</p>
+      <h2>SKINS</h2><p>New skin: Stargazer Karma. Releasing December 10.</p>
+    `, { ...emptyCatalog, champions });
+    const vfxRow = changes.find((change) => change.entityKind === "system" && change.entityName === vfx);
+    assert.ok(vfxRow?.details.some((detail) => detail.text === first), locale);
+    assert.ok(vfxRow?.details.some((detail) => detail.text === second), locale);
+    const skins = changes.filter((change) => change.entityKind === "skin");
+    assert.ok(skins.some(({ entitySlug }) => /^karma-/u.test(entitySlug)),
+      `${locale}: following skin announcement should still be parsed`);
+    assert.ok(skins.every(({ entityName }) => /Karma|Карма/u.test(entityName)),
+      `${locale}: unexpected skin rows: ${skins.map(({ entityName }) => entityName).join(", ")}`);
+  }
+});
