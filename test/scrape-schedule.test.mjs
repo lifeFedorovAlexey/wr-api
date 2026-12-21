@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import { JOBS, eligibility, parseJobs, sanitizeLog, scheduleSlot } from "../lib/scrapeSchedule.mjs";
 import { commandsFor } from "../lib/scrapeCommands.mjs";
 
@@ -39,4 +40,23 @@ test("job selection cannot inject arguments; commands isolate source schedules",
 test("dashboard logs redact environment secrets and signed URLs", () => {
   const text = sanitizeLog("secretvalue postgres://name:pass@db/a https://s3/a?X-Amz-Signature=abc&x=1", { S3_SECRET_ACCESS_KEY: "secretvalue" });
   assert.ok(!text.includes("secretvalue") && !text.includes("name:pass") && !text.includes("Signature=abc"));
+});
+
+test("full stats runs execute only the standalone CN history importer", () => {
+  const root = path.resolve("example-worker-root");
+  const api = path.join(root, "wr-api");
+  assert.deepEqual(commandsFor("stats", root), [{
+    name: "import-cn-history",
+    cwd: api,
+    args: [path.join(api, "scripts", "import-cn-history.mjs")],
+  }]);
+});
+
+test("targeted stats runs keep the champion catalog and icon refresh path", () => {
+  const root = path.resolve("example-worker-root");
+  assert.deepEqual(commandsFor("stats", root, ["ahri", "akali"]), [{
+    name: "stats",
+    cwd: root,
+    args: [path.join(root, "scripts", "sync-all-data.mjs"), "--skip-riftgg", "--skip-guides", "ahri", "akali"],
+  }]);
 });
