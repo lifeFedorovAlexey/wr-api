@@ -78,3 +78,15 @@ test("retired imports cannot run or break monitoring of historical jobs", async 
   assert.deepEqual(status.jobs.map(row => row.job), ["stats"]);
   assert.equal(status.history[0].job, "retired-source");
 });
+
+test("fallback checks the requested job before classifying lock contention", async () => {
+  const { fallbackSkipReason } = await import("../lib/scrapeStore.mjs");
+  const observed_at = new Date("2026-10-25T12:00:00Z");
+  const check = (data) => fallbackSkipReason(async () => [{ observed_at, ...data }], "patch-notes");
+  assert.equal(await check({ status: "running", heartbeat_at: new Date(+observed_at - 89000) }), "already-running");
+  assert.equal(await check({ status: "running", heartbeat_at: new Date(+observed_at - 90000) }), null);
+  assert.equal(await check({ last_success_at: new Date("2026-10-25T06:00:00Z") }), "already-successful");
+  assert.equal(await check({ status: "failed", last_finished_at: new Date("2026-10-25T10:00:00Z") }), null);
+  assert.equal(await check({}), null);
+  await assert.rejects(fallbackSkipReason(async () => [], "guides"), /schema/);
+});

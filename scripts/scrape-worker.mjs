@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { JOBS, parseJobs, sanitizeLog } from "../lib/scrapeSchedule.mjs";
 import { commandsFor } from "../lib/scrapeCommands.mjs";
-import { connectScrapeStore, acquireCoordinator, releaseCoordinator, acquireStats, releaseStats, claimJob, heartbeat, finishJob, readScrapeStatus } from "../lib/scrapeStore.mjs";
+import { connectScrapeStore, acquireCoordinator, releaseCoordinator, acquireStats, releaseStats, fallbackSkipReason, claimJob, heartbeat, finishJob, readScrapeStatus } from "../lib/scrapeStore.mjs";
 
 const { values: args } = parseArgs({ options: {
   executor: { type: "string", default: "kolvrt" }, jobs: { type: "string" },
@@ -81,6 +81,18 @@ async function execute(run, job, pid) {
   }
 }
 
+async function reportBusy(job, cause) {
+  const skipped = executor === "github" && args.fallback && !args.force
+    ? await fallbackSkipReason(sql, job)
+    : null;
+  if (skipped) {
+    console.log("[worker] %s: skipped (%s, %s)", job, skipped, cause);
+    return;
+  }
+  console.warn("[worker] %s: %s", job, cause);
+  if ((executor === "github" || args.force) && !process.exitCode) process.exitCode = 75;
+}
+
 async function main() {
   if (args.status || args["check-only"]) {
     const data = await readScrapeStatus(sql);
@@ -100,15 +112,17 @@ async function main() {
       statsHeld = !catalog && lockHeld;
       if (lockHeld && catalog && job === "stats") statsHeld = (await acquireStats(sql)).acquired;
       if (!lockHeld || (job === "stats" && !statsHeld)) {
-        console.warn("[worker] %s: coordinator busy", job);
-        if (executor === "github" || args.force) process.exitCode = 75;
+        await reportBusy(job, "coordinator busy");
         continue;
       }
       const run = await claimJob(sql, job, executor, { fallback: args.fallback, force: args.force,
         revision: process.env.SCRAPE_REVISION || process.env.GITHUB_SHA || "unknown",
         runUrl: process.env.GITHUB_RUN_ID ? `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null });
+      if (run.reason === "active-lease") {
+        await reportBusy(job, run.reason);
+        continue;
+      }
       console.log(`[worker] ${job}: ${run.reason}`);
-      if (run.reason === "active-lease" && (executor === "github" || args.force)) process.exitCode = 75;
       if (run.due) await execute(run, job, lock.pid);
       if (run.due && !args.force) break;
     } finally {
