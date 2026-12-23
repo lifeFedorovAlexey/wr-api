@@ -135,86 +135,14 @@ class UpdateTest(unittest.TestCase):
                 exports.append(release_id)
             if args[0].endswith('publish-public-data.sh'):
                 self.assertEqual(len(args), 2)
-                self.assertRegex(args[1], r'^[0-9]{17}-[0-9]+
-            return ''
-        with patch.object(updater, 'run', side_effect=command), patch.object(updater, 'clean_canaries'), \
-                patch.object(updater, 'database_smoke'):
-            updater.install(self.manifest)
-        self.assertEqual(len(exports), 1)
-        self.assertEqual(published, exports)
-        self.assertIn(self.manifest['image'], (self.root / '.env').read_text())
-        self.assertFalse(updater.JOURNAL.exists())
-
-    def test_pending_or_failed_build_is_not_installable(self):
-        release = {**self.release, 'assets': [dict(name='worker-release.json', browser_download_url=
-                   f"https://github.com/{updater.REPO}/releases/download/{self.manifest['tag']}/worker-release.json")],
-                   'published_at': '2026-11-26T10:00:00Z', 'draft': False, 'prerelease': False}
-        with patch.object(updater, 'fetch', side_effect=[[release], self.manifest,
-                          dict(name='Worker Release', head_branch='main', head_sha='a' * 40, conclusion=None)]):
-            self.assertIsNone(updater.latest_release())
-
-
-class ObserverRecoveryTest(unittest.TestCase):
-    def test_stop_does_not_touch_foreign_container(self):
-        info = [{'Config': {'Labels': {'com.docker.compose.project': 'foreign'}}}]
-        with patch.object(observer.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(info))) as command:
-            observer.stop_owned_monitor()
-        self.assertEqual(command.call_count, 1)
-
-    def test_only_stopped_owned_monitor_is_removed(self):
-        for status, project, expected in [('created', 'wildrift-worker', True),
-                                           ('exited', 'wildrift-worker', True),
-                                           ('running', 'wildrift-worker', False),
-                                           ('created', 'another-project', False)]:
-            container = dict(Config={'Labels': {'com.docker.compose.project': project,
-                                               'com.docker.compose.service': 'observer'}},
-                             State={'Status': status})
-            responses = [subprocess.CompletedProcess([], 0, json.dumps([container])),
-                         subprocess.CompletedProcess([], 0)]
-            with self.subTest(status=status, project=project), \
-                    patch.object(observer.subprocess, 'run', side_effect=responses) as command:
-                self.assertEqual(observer.prepare_monitor(), expected)
-                self.assertEqual(command.call_count, 2 if expected else 1)
-                if expected:
-                    self.assertEqual(command.call_args.args[0], ['/usr/bin/docker', 'rm', 'wildrift-monitor'])
-
-
-class ReleaseGateTest(unittest.TestCase):
-    def test_saved_config_digest_is_used_instead_of_containerd_index_id(self):
-        config = json.dumps({'architecture': 'amd64', 'os': 'linux', 'config': {'User': '10001:10001'}}).encode()
-        digest = hashlib.sha256(config).hexdigest()
-        config_path = 'blobs/sha256/' + digest
-        image = 'wildrift-worker:worker-v1-test'
-        manifest = json.dumps([{'Config': config_path, 'RepoTags': [image]}]).encode()
-        index = b'{"schemaVersion":2,"manifests":[]}'
-        with tempfile.TemporaryDirectory() as directory:
-            archive = Path(directory) / 'image.tar.gz'
-            with tarfile.open(archive, mode='w:gz') as saved:
-                for name, data in [(config_path, config), ('manifest.json', manifest), ('index.json', index)]:
-                    entry = tarfile.TarInfo(name)
-                    entry.size = len(data)
-                    saved.addfile(entry, io.BytesIO(data))
-            self.assertNotEqual(hashlib.sha256(index).hexdigest(), digest)
-            self.assertEqual(releaser.archive_image_id(archive, image), 'sha256:' + digest)
-            with self.assertRaises(ValueError):
-                releaser.archive_image_id(archive, 'another-image:tag')
-
-    def test_newest_pipeline_attempt_must_be_successful(self):
-        runs = [dict(id=1, name='API Pipeline', head_branch='main', event='push', conclusion='success'),
-                dict(id=2, name='API Pipeline', head_branch='main', event='workflow_dispatch', conclusion=None)]
-        with patch.object(releaser, 'github', return_value={'workflow_runs': runs}):
-            self.assertFalse(releaser.successful_pipeline(releaser.API, 'a' * 40, 'API Pipeline'))
-
-
-if __name__ == '__main__':
-    unittest.main()
-)
+                self.assertRegex(args[1], r'^[0-9]{17}-[0-9]+$')
                 published.append(args[1])
             return ''
         with patch.object(updater, 'run', side_effect=command), patch.object(updater, 'clean_canaries'), \
                 patch.object(updater, 'database_smoke'):
             updater.install(self.manifest)
         self.assertEqual(len(exports), 1)
+        self.assertEqual(published, exports)
         self.assertIn(self.manifest['image'], (self.root / '.env').read_text())
         self.assertFalse(updater.JOURNAL.exists())
 
