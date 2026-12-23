@@ -96,8 +96,37 @@ class MonitorTest(unittest.TestCase):
                 self.assertEqual(monitor.wildrift({})['state'], 'unknown')
 
 
+class ObserverCleanupTest(unittest.TestCase):
+    def test_cleanup_grace_preserves_exit_status(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(observer.subprocess, 'Popen') as popen:
+            raw = Path(folder) / 'database-status.json'
+            raw.write_text('{}')
+            child = popen.return_value.__enter__.return_value
+            for exit_code in (0, 1):
+                child.wait.side_effect = [subprocess.TimeoutExpired('docker', 18), exit_code]
+                self.assertEqual(observer.run_observer(['docker'], raw), exit_code)
+                child.wait.assert_called_with(timeout=6)
+            child.kill.assert_not_called()
+
+    def test_no_output_or_stuck_cleanup_fails_closed(self):
+        for written in (False, True):
+            with tempfile.TemporaryDirectory() as folder, patch.object(observer.subprocess, 'Popen') as popen:
+                raw = Path(folder) / 'database-status.json'
+                if written:
+                    raw.write_text('{}')
+                child = popen.return_value.__enter__.return_value
+                child.wait.side_effect = subprocess.TimeoutExpired('docker', 18)
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    observer.run_observer(['docker'], raw)
+                self.assertEqual(child.wait.call_count, 2 if written else 1)
+                child.kill.assert_called_once()
+
+
 class ObserverTest(unittest.TestCase):
     def setUp(self):
+        runner = patch.object(observer, 'run_observer', side_effect=lambda args, raw: observer.subprocess.run(args).returncode)
+        runner.start()
+        self.addCleanup(runner.stop)
         preparation = patch.object(observer, 'prepare_monitor', return_value=True)
         preparation.start()
         self.addCleanup(preparation.stop)
