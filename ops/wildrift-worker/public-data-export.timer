@@ -1,0 +1,12 @@
+[Unit]
+Description=Check Wild Rift public snapshot freshness
+
+[Timer]
+OnCalendar=*-*-* *:35:00
+AccuracySec=1min
+RandomizedDelaySec=5min
+Persistent=true
+Unit=public-data-export-check.service
+
+[Install]
+WantedBy=timers.target

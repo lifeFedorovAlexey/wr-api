@@ -1,0 +1,7 @@
+[Unit]
+Description=Check whether scheduled Wild Rift export is needed
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/python3 -I /srv/services/wildrift-worker/export_guard.py
+ExecStart=/usr/bin/systemctl --no-block start public-data-export.service
