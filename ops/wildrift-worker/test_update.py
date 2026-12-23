@@ -33,6 +33,9 @@ class UpdateTest(unittest.TestCase):
             scope = patch.object(updater, key, value)
             scope.start()
             self.addCleanup(scope.stop)
+        probe = patch.object(updater, 'start_probe', return_value='a' * 64)
+        self.probe = probe.start()
+        self.addCleanup(probe.stop)
         self.original = 'WORKER_IMAGE=wildrift-worker:parser-132\nSCRAPE_REVISION=old\nUNCHANGED=value\n'
         (self.root / '.env').write_text(self.original)
         self.manifest = dict(schema='wildrift-worker-release', version=1, repository=updater.REPO,
@@ -82,7 +85,23 @@ class UpdateTest(unittest.TestCase):
 
     def test_zero_exit_without_fresh_status_is_a_failure(self):
         with patch.object(updater, 'run', return_value=''), self.assertRaises(RuntimeError):
-            updater.database_smoke({})
+            updater.database_smoke('a' * 64)
+
+    def test_second_check_timeout_restores_old_pin_and_aborts_publication(self):
+        def command(args, env=None, timeout=60):
+            if args[0] == 'systemctl':
+                return 'inactive\n'
+            if args[0] == 'docker':
+                release = next(a.split('=', 1)[1] for a in args if a.startswith('--release='))
+                self.snapshot(updater.EXPORT / 'releases' / release)
+                return ''
+            self.fail('Publication attempted after a failed probe')
+        with patch.object(updater, 'run', side_effect=command), patch.object(updater, 'clean_canaries'), \
+                patch.object(updater, 'database_smoke', side_effect=[None, subprocess.TimeoutExpired('probe', 60)]), \
+                self.assertRaises(subprocess.TimeoutExpired):
+            updater.install(self.manifest)
+        self.assertEqual((self.root / '.env').read_text(), self.original)
+        self.assertFalse(updater.JOURNAL.exists())
 
     def test_crash_recovery_rolls_back_configuration_and_restores_exact_timers(self):
         updater.BACKUP.write_text(self.original)
@@ -139,8 +158,10 @@ class UpdateTest(unittest.TestCase):
                 published.append(args[1])
             return ''
         with patch.object(updater, 'run', side_effect=command), patch.object(updater, 'clean_canaries'), \
-                patch.object(updater, 'database_smoke'):
+                patch.object(updater, 'database_smoke') as check:
             updater.install(self.manifest)
+        self.probe.assert_called_once()
+        self.assertEqual([c.args for c in check.call_args_list], [('a' * 64,)] * 2)
         self.assertEqual(len(exports), 1)
         self.assertEqual(published, exports)
         self.assertIn(self.manifest['image'], (self.root / '.env').read_text())
@@ -205,6 +226,27 @@ class ReleaseGateTest(unittest.TestCase):
                 dict(id=2, name='API Pipeline', head_branch='main', event='workflow_dispatch', conclusion=None)]
         with patch.object(releaser, 'github', return_value={'workflow_runs': runs}):
             self.assertFalse(releaser.successful_pipeline(releaser.API, 'a' * 40, 'API Pipeline'))
+
+
+
+class ProbeTests(unittest.TestCase):
+    def test_new_process_for_each_check_and_only_one_compose_start(self):
+        cid = 'a' * 64
+        with patch.object(updater, 'run', side_effect=[cid + '\n', 'DATABASE_STATUS_OK', 'DATABASE_STATUS_OK']) as run:
+            probe = updater.start_probe({})
+            updater.database_smoke(probe)
+            updater.database_smoke(probe)
+        first, second, third = run.call_args_list
+        self.assertEqual(first.args[0][:3], ['docker', 'compose', 'run'])
+        for check in (second, third):
+            self.assertEqual(check.args[0][:3], ['docker', 'exec', cid])
+            self.assertEqual(check.kwargs['timeout'], 60)
+            self.assertIn('mktemp', check.args[0][-1])
+            self.assertIn('age>90000', check.args[0][-1])
+
+    def test_refuse_ambiguous_probe(self):
+        with patch.object(updater, 'run', return_value='observer'), self.assertRaises(RuntimeError):
+            updater.start_probe({})
 
 
 if __name__ == '__main__':

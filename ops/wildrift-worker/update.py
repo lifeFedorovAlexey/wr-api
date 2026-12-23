@@ -184,14 +184,26 @@ def pause():
         time.sleep(3)
 
 
-def database_smoke(env):
-    script = ('node /app/wr-api/scripts/scrape-worker.mjs --status --output /tmp/deployment-status.json && '
-              'node -e \'const p=require("/tmp/deployment-status.json");'
-              'if(p.ok!==true||Math.abs(Date.now()-Date.parse(p.collectedAt))>90000)process.exit(1);'
-              'console.log("DATABASE_STATUS_OK")\'')
-    result = run(['docker', 'compose', 'run', '--rm', '-T', '--no-deps', '--name', 'wildrift-update-check', '--entrypoint', 'sh',
-                  'observer', '-c', script], env=env)
-    if 'DATABASE_STATUS_OK' not in result:
+def start_probe(env):
+    # Pay the Compose startup cost once, before the large export. Keep only
+    # the container warm: every probe starts a separate read-only DB client.
+    cid = run(['docker', 'compose', 'run', '--rm', '-d', '-T', '--no-deps',
+               '--name', 'wildrift-update-check', '--entrypoint', 'sleep',
+               'observer', '1800'], env=env, timeout=180).strip()
+    if not re.fullmatch('[a-f0-9]{64}', cid):
+        raise RuntimeError('Unexpected update probe container ID')
+    return cid
+
+
+def database_smoke(cid):
+    script = ('set -e; file=$(mktemp /tmp/wr-status.XXXXXXXX); '
+              'node /app/wr-api/scripts/scrape-worker.mjs --status --output "$file"; '
+              'node -e \'const p=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));'
+              'const age=Math.abs(Date.now()-Date.parse(p.collectedAt));'
+              'if(p.ok!==true||!Number.isFinite(age)||age>90000)process.exit(1);'
+              'console.log("DATABASE_STATUS_OK")\' "$file"')
+    result = run(['docker', 'exec', cid, 'sh', '-c', script], timeout=60)
+    if 'DATABASE_STATUS_OK' not in result.splitlines():
         raise RuntimeError('New worker did not produce a fresh database status')
 
 
@@ -247,8 +259,10 @@ def install(manifest):
     committed = False
     try:
         pause()
+        record('starting_probe', release=manifest['tag'])
+        probe = start_probe(env)
         record('checking_database', release=manifest['tag'])
-        database_smoke(env)
+        database_smoke(probe)
         record('checking_public_export', release=manifest['tag'])
         run(['docker', 'compose', 'run', '--rm', '-T', '--no-deps', '--name', 'wildrift-update-export', 'exporter',
              '--output=/public-data', '--release=' + release_id], env, timeout=900)
@@ -256,7 +270,8 @@ def install(manifest):
         if config.read_text() != original:
             raise RuntimeError('Worker configuration changed concurrently')
         atomic_write(config, replace_config(original, manifest['image'], env['SCRAPE_REVISION']))
-        database_smoke(env)
+        record('checking_database_after_export', release=manifest['tag'])
+        database_smoke(probe)
         # Publish only the validated snapshot produced by this invocation.
         newest = max((EXPORT / 'releases').iterdir(), key=lambda p: p.stat().st_mtime_ns)
         if newest != release_dir:
@@ -270,8 +285,10 @@ def install(manifest):
         record('installed', release=manifest['tag'], image=manifest['image'],
                api=manifest['api'], data=manifest['data'], datasets=count, publicSnapshot=release_id)
     finally:
-        clean_canaries()
-        recover()
+        try:
+            clean_canaries()
+        finally:
+            recover()
         if not committed:
             # Only this invocation's unique canary; no previous releases/backups.
             if release_dir.exists():
