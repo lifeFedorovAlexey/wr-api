@@ -36,7 +36,7 @@ function runCommand(command) {
   return new Promise((resolve, reject) => {
     step = command.name;
     child = spawn(process.execPath, command.args, { cwd: command.cwd, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, DATABASE_POOL_MAX: "3", GUIDE_SYNC_CONCURRENCY: "2", RIFTGG_IMPORT_CONCURRENCY: "2" } });
+      env: { ...process.env, DATABASE_POOL_MAX: "3", GUIDE_SYNC_CONCURRENCY: "2" } });
     const append = chunk => { const clean = sanitizeLog(chunk.toString()); logTail = (logTail + clean).slice(-12000); process.stdout.write(clean); };
     child.stdout.on("data", append);
     child.stderr.on("data", append);

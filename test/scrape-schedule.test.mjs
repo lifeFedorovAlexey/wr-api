@@ -15,8 +15,8 @@ test("success from either executor prevents duplicate runs within the current sl
 });
 test("daily fallback is relative to missed scheduled slot, not age of yesterday's result", () => {
   const state = { last_success_at: "2026-10-24T03:25:00Z" };
-  assert.equal(eligibility(JOBS.riftgg, state, "2026-10-25T04:00:00Z", { fallback: true }).due, false);
-  assert.equal(eligibility(JOBS.riftgg, state, "2026-10-25T05:20:00Z", { fallback: true }).due, true);
+  assert.equal(eligibility(JOBS["patch-notes"], state, "2026-10-25T07:40:59Z", { fallback: true }).due, false);
+  assert.equal(eligibility(JOBS["patch-notes"], state, "2026-10-25T07:41:00Z", { fallback: true }).due, true);
 });
 test("weekly slot respects Sunday UTC and next week", () => {
   assert.equal(scheduleSlot(JOBS.guides, "2026-10-25T04:16:00Z").current, Date.parse("2026-10-18T04:17:00Z"));
@@ -57,7 +57,7 @@ test("targeted stats runs keep the champion catalog and icon refresh path", () =
   assert.deepEqual(commandsFor("stats", root, ["ahri", "akali"]), [{
     name: "stats",
     cwd: root,
-    args: [path.join(root, "scripts", "sync-all-data.mjs"), "--skip-riftgg", "--skip-guides", "ahri", "akali"],
+    args: [path.join(root, "scripts", "sync-all-data.mjs"), "--skip-guides", "ahri", "akali"],
   }]);
 });
 
@@ -66,4 +66,15 @@ test("a 90-minute guide timeout leaves the full retry interval for other work", 
   assert.equal(eligibility(JOBS.guides, state, "2026-12-23T13:21:30Z").reason, "retry-backoff");
   assert.equal(eligibility(JOBS.guides, state, "2026-12-23T13:21:31Z").due, true);
   assert.equal(eligibility(JOBS.stats, {}, "2026-12-23T13:07:00Z").due, true);
+});
+
+test("retired imports cannot run or break monitoring of historical jobs", async () => {
+  assert.deepEqual(parseJobs().sort(), ["guides", "patch-notes", "stats"]);
+  assert.throws(() => parseJobs("riftgg"), /Unknown scrape job/);
+  assert.throws(() => commandsFor("riftgg", "/app"), /Unknown job/);
+  const { readScrapeStatus } = await import("../lib/scrapeStore.mjs");
+  const rows = [[{ now: new Date() }], [{ job: "stats" }, { job: "riftgg" }], [{ job: "riftgg", status: "failed" }]];
+  const status = await readScrapeStatus(async () => rows.shift());
+  assert.deepEqual(status.jobs.map(row => row.job), ["stats"]);
+  assert.equal(status.history[0].job, "riftgg");
 });

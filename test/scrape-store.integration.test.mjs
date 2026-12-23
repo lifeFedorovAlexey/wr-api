@@ -24,7 +24,7 @@ test("PostgreSQL: mutual exclusion, stale lease recovery and successful/failed f
     await heartbeat(b, run.id, (await b`select pg_backend_pid() as pid`)[0].pid, 'fetch', 'redacted');
     const catalog = await claimJob(a, 'guides', 'kolvrt', { force: true });
     assert.equal(catalog.due, true);
-    assert.equal((await claimJob(a, 'riftgg', 'kolvrt', { force: true })).reason, 'active-lease');
+    assert.equal((await claimJob(a, 'guides', 'kolvrt', { force: true })).reason, 'active-lease');
     await finishJob(a, catalog, 'interrupted', 'guide timeout', '');
     assert.equal((await a`select status from scrape_runs where id = ${run.id}`)[0].status, 'running');
     await finishJob(b, run, 'failed', 'test failure', '');
@@ -51,11 +51,11 @@ test("PostgreSQL: mutual exclusion, stale lease recovery and successful/failed f
     await finishJob(a, patchFailure, patchStatus, 'article failed', '');
     assert.equal((await a`select status from scrape_runs where id=${patchFailure.id}`)[0].status, 'failed');
     assert.equal(+(await a`select last_success_at from scrape_job_state where job='patch-notes'`)[0].last_success_at, +previousPatchSuccess);
-    const orphan = await claimJob(a, 'riftgg', 'kolvrt', { force: true });
+    const orphan = await claimJob(a, 'guides', 'kolvrt', { force: true });
     await a`update scrape_runs set heartbeat_at=now()-interval '91 seconds' where id=${orphan.id}`;
     await releaseCoordinator(a);
     assert.equal((await acquireCoordinator(b)).acquired, true);
-    const replacement = await claimJob(b, 'riftgg', 'github', { force: true });
+    const replacement = await claimJob(b, 'guides', 'github', { force: true });
     assert.equal(replacement.due, true);
     assert.equal((await b`select status from scrape_runs where id=${orphan.id}`)[0].status, 'interrupted');
     await assert.rejects(heartbeat(a, replacement.id, -1, 'bad session', ''), /connection changed/);

@@ -12,7 +12,6 @@ on:
         default: full
         options:
           - champions-history
-          - champions-history-riftgg
           - guides
           - full
       slugs:
@@ -33,7 +32,7 @@ jobs:
   fallback:
     uses: ./.github/workflows/scrape-fallback.yml
     with:
-      jobs: ${{ github.event_name != 'workflow_dispatch' && 'stats,riftgg,guides' || inputs.mode == 'champions-history' && 'stats' || inputs.mode == 'champions-history-riftgg' && 'stats,riftgg' || inputs.mode == 'guides' && 'guides' || 'stats,riftgg,guides' }}
+      jobs: ${{ github.event_name != 'workflow_dispatch' && 'stats,guides' || inputs.mode == 'champions-history' && 'stats' || inputs.mode == 'guides' && 'guides' || 'stats,guides' }}
       force: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
       slugs: ${{ inputs.slugs || '' }}
     secrets: inherit

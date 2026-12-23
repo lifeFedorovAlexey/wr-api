@@ -15,7 +15,7 @@ test("createGuideAssetStore uploads cached assets to S3 when the object is missi
 
   try {
     const assetKey = buildGuideAssetKey("guide", "item", "control-ward", "image");
-    const sourceUrl = "https://assets.riftgg.app/items/control-ward.webp";
+    const sourceUrl = "https://www.wildriftfire.com/items/control-ward.webp";
     const fileName = "guide-item-control-ward-image.webp";
     const filePath = path.join(assetsDir, fileName);
     const manifestPath = path.join(assetsDir, "manifest.json");

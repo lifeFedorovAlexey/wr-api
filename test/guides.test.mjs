@@ -124,8 +124,8 @@ test("collectGuideAssetTasks includes entity and ability assets with stable keys
       {
         kind: "item",
         slug: "iceborn-gauntlet",
-        imageUrl: "https://assets.riftgg.app/items/iceborn-gauntlet.webp",
-        tooltipImageUrl: "https://assets.riftgg.app/items/iceborn-gauntlet-detail.webp",
+        imageUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet.webp",
+        tooltipImageUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet-detail.webp",
       },
       {
         kind: "ability",
@@ -156,14 +156,14 @@ test("collectGuideAssetTasks includes entity and ability assets with stable keys
       slug: "iceborn-gauntlet",
       field: "image",
       assetKey: "guide-item-iceborn-gauntlet-image",
-      sourceUrl: "https://assets.riftgg.app/items/iceborn-gauntlet.webp",
+      sourceUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet.webp",
     },
     {
       kind: "item",
       slug: "iceborn-gauntlet",
       field: "tooltip",
       assetKey: "guide-item-iceborn-gauntlet-tooltip",
-      sourceUrl: "https://assets.riftgg.app/items/iceborn-gauntlet-detail.webp",
+      sourceUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet-detail.webp",
     },
     {
       kind: "ability",
