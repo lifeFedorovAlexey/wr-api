@@ -1,8 +1,9 @@
 import { asc } from "drizzle-orm";
 
 import { db } from "../db/client.js";
-import { guideSummaries } from "../db/schema.js";
-import { buildPublicIconPath } from "../lib/championIcons.mjs";
+import { champions } from "../db/schema.js";
+import { filterChampionsForPublicPool } from "../lib/championPublicPool.mjs";
+import { guideIndexItem } from "../lib/publicGuide.mjs";
 import { setCors } from "./utils/cors.js";
 
 function setPublicCache(res, { sMaxAge = 3600, swr = 21600 } = {}) {
@@ -28,48 +29,16 @@ export default async function handler(req, res) {
   try {
     const fields = typeof req.query.fields === "string" ? req.query.fields.trim() : "";
 
-    const rows =
-      fields === "slug"
-        ? await db
-            .select({
-              slug: guideSummaries.slug,
-            })
-            .from(guideSummaries)
-            .orderBy(asc(guideSummaries.name))
-        : await db
-            .select({
-              slug: guideSummaries.slug,
-              name: guideSummaries.name,
-              title: guideSummaries.title,
-              icon: guideSummaries.icon,
-              patch: guideSummaries.patch,
-              tier: guideSummaries.tier,
-              recommendedRole: guideSummaries.recommendedRole,
-              roles: guideSummaries.roles,
-              buildCount: guideSummaries.buildCount,
-              updatedAt: guideSummaries.updatedAt,
-            })
-            .from(guideSummaries)
-            .orderBy(asc(guideSummaries.name));
+    const rows = filterChampionsForPublicPool(
+      await db.select().from(champions).orderBy(asc(champions.name)),
+    );
 
     if (fields === "slug") {
       setPublicCache(res, { sMaxAge: 3600, swr: 21600 });
       return res.status(200).json(rows.map((row) => row.slug).filter(Boolean));
     }
 
-    const items = rows.map((row) => ({
-      slug: row.slug,
-      name: row.name,
-      title: row.title,
-      iconUrl: row.icon ? buildPublicIconPath(row.slug, row.icon) : null,
-      patch: row.patch,
-      tier: row.tier,
-      recommendedRole: row.recommendedRole,
-      roles: Array.isArray(row.roles) ? row.roles : [],
-      availableLanes: [],
-      buildCount: row.buildCount || 1,
-      updatedAt: row.updatedAt,
-    }));
+    const items = rows.map((row) => guideIndexItem(row, req.query.lang || "ru_ru"));
 
     setPublicCache(res, { sMaxAge: 3600, swr: 21600 });
     return res.status(200).json({

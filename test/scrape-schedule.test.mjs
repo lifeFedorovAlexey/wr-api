@@ -18,11 +18,6 @@ test("daily fallback is relative to missed scheduled slot, not age of yesterday'
   assert.equal(eligibility(JOBS["patch-notes"], state, "2026-10-25T07:40:59Z", { fallback: true }).due, false);
   assert.equal(eligibility(JOBS["patch-notes"], state, "2026-10-25T07:41:00Z", { fallback: true }).due, true);
 });
-test("weekly slot respects Sunday UTC and next week", () => {
-  assert.equal(scheduleSlot(JOBS.guides, "2026-10-25T04:16:00Z").current, Date.parse("2026-10-18T04:17:00Z"));
-  assert.equal(eligibility(JOBS.guides, { last_success_at: "2026-10-18T05:00:00Z" }, "2026-10-25T06:16:59Z", { fallback: true }).due, false);
-  assert.equal(eligibility(JOBS.guides, {}, "2026-10-25T06:17:00Z", { fallback: true }).due, true);
-});
 test("missing state, retry backoff and explicit manual run", () => {
   assert.equal(eligibility(JOBS.stats, {}, "2026-10-25T08:30:00Z", { fallback: true }).due, false);
   const state = { last_started_at: "2026-10-25T08:30:00Z" };
@@ -32,8 +27,9 @@ test("missing state, retry backoff and explicit manual run", () => {
 });
 test("job selection cannot inject arguments; commands isolate source schedules", () => {
   assert.throws(() => parseJobs("stats; echo x"));
-  assert.deepEqual(parseJobs("stats,stats,guides"), ["stats", "guides"]);
-  assert.ok(commandsFor("guides", "/repo")[0].args.includes("--skip-cn-history"));
+  assert.deepEqual(parseJobs("stats,stats,patch-notes"), ["stats", "patch-notes"]);
+  assert.throws(() => parseJobs("guides"));
+  assert.throws(() => commandsFor("guides", "/repo"));
   assert.equal(commandsFor("patch-notes", "/repo").length, 3);
   assert.throws(() => commandsFor("unknown", "/repo"));
 });
@@ -57,19 +53,19 @@ test("targeted stats runs keep the champion catalog and icon refresh path", () =
   assert.deepEqual(commandsFor("stats", root, ["ahri", "akali"]), [{
     name: "stats",
     cwd: root,
-    args: [path.join(root, "scripts", "sync-all-data.mjs"), "--skip-guides", "ahri", "akali"],
+    args: [path.join(root, "scripts", "sync-all-data.mjs"), "ahri", "akali"],
   }]);
 });
 
-test("a 90-minute guide timeout leaves the full retry interval for other work", () => {
+test("a long job timeout leaves the full retry interval for other work", () => {
   const state = { last_started_at: "2026-12-23T11:36:31Z", last_finished_at: "2026-12-23T13:06:31Z" };
-  assert.equal(eligibility(JOBS.guides, state, "2026-12-23T13:21:30Z").reason, "retry-backoff");
-  assert.equal(eligibility(JOBS.guides, state, "2026-12-23T13:21:31Z").due, true);
+  assert.equal(eligibility(JOBS["patch-notes"], state, "2026-12-23T13:21:30Z").reason, "retry-backoff");
+  assert.equal(eligibility(JOBS["patch-notes"], state, "2026-12-23T13:21:31Z").due, true);
   assert.equal(eligibility(JOBS.stats, {}, "2026-12-23T13:07:00Z").due, true);
 });
 
 test("retired imports cannot run or break monitoring of historical jobs", async () => {
-  assert.deepEqual(parseJobs().sort(), ["guides", "patch-notes", "stats"]);
+  assert.deepEqual(parseJobs().sort(), ["patch-notes", "stats"]);
   assert.throws(() => parseJobs("retired-source"), /Unknown scrape job/);
   assert.throws(() => commandsFor("retired-source", "/app"), /Unknown job/);
   const { readScrapeStatus } = await import("../lib/scrapeStore.mjs");
@@ -88,5 +84,5 @@ test("fallback checks the requested job before classifying lock contention", asy
   assert.equal(await check({ last_success_at: new Date("2026-10-25T06:00:00Z") }), "already-successful");
   assert.equal(await check({ status: "failed", last_finished_at: new Date("2026-10-25T10:00:00Z") }), null);
   assert.equal(await check({}), null);
-  await assert.rejects(fallbackSkipReason(async () => [], "guides"), /schema/);
+  await assert.rejects(fallbackSkipReason(async () => [], "patch-notes"), /schema/);
 });

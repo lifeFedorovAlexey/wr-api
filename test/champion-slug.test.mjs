@@ -20,7 +20,7 @@ test("toCanonicalChampionSlug accepts canonical slugs unchanged", () => {
   assert.equal(toCanonicalChampionSlug("riot", "lee-sin"), "lee-sin");
   assert.equal(toCanonicalChampionSlug("riot", "ahri"), "ahri");
   assert.equal(toCanonicalChampionSlug("riot", "nunu-and-willump"), "nunu-and-willump");
-  assert.equal(toCanonicalChampionSlug("wildriftfire", "nunu-willump"), "nunu-and-willump");
+  assert.equal(toCanonicalChampionSlug("riot", "nunu-willump"), "nunu-and-willump");
 });
 
 test("toLegacyLocalChampionSlug maps canonical slugs back to current storage slugs", () => {

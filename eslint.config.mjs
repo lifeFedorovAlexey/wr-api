@@ -56,7 +56,6 @@ export default [
       "lib/newsEntityMapper.mjs",
       "lib/newsImport.mjs",
       "lib/updateChampions.mjs",
-      "scripts/audit-guides-ui-e2e.mjs",
       "scripts/backfill-guide-hero-media.mjs",
       "scripts/import-cn-history.mjs",
       "scripts/setup-admin-tables.mjs",

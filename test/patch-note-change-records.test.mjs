@@ -339,7 +339,7 @@ test("keeps the same item narrative when it belongs to different components", ()
   assert.deepEqual(rows[0].details.map((detail) => detail.component), ["Active", "Passive"]);
 });
 
-test("uses the fallback icon when a catalog rune has no image URL", () => {
+test("keeps a rune without a verified icon when the catalog lacks an image URL", () => {
   const catalog = {
     ...emptyCatalog,
     runes: new Map([["legend tenacity", { slug: "legend-tenacity", name: "Legend Tenacity" }]]),
@@ -351,7 +351,7 @@ test("uses the fallback icon when a catalog rune has no image URL", () => {
     details: [],
   }], catalog);
 
-  assert.match(row.imageUrl, /\/wr-api\/api\/assets\/guide-rune-legend-tenacity-image\?src=/);
+  assert.equal(row.imageUrl, null);
 });
 
 test("classifies increased champion drawbacks as nerfs from stat labels in both locales", () => {
