@@ -52,5 +52,6 @@ systemctl restart wildrift-scraper.timer public-data-export.timer
 systemctl is-active --quiet wildrift-scraper.timer
 systemctl is-active --quiet public-data-export.timer
 trap - ERR
+exec 9>&-
 echo "WR schedules installed successfully"
-systemctl list-timers wildrift-scraper.timer public-data-export.timer
+systemctl --no-pager list-timers wildrift-scraper.timer public-data-export.timer
