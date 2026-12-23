@@ -25,7 +25,7 @@ kolvrt, then run `sudo python3 /path/to/cutover-database.py`. The script:
 1. Backs up the current target locally and on VPS, and proves restoration in an
    isolated database. A failed backup or restore stops the cutover.
 2. Restores the original migration dump as a baseline. Tables not owned by local
-   statistics/guide/RiftGG workers must match that baseline. Unexpected local
+   statistics/guide workers must match that baseline. Unexpected local
    edits stop the operation. Checksums normalize the session timezone to UTC.
    On `patch_notes`, a failed fetch/parse retry may change fetch metadata and
    failure diagnostics only; the structured parsed payload and effective-date
@@ -38,7 +38,7 @@ kolvrt, then run `sudo python3 /path/to/cutover-database.py`. The script:
    merged by UUID. Archived patch source revisions are unioned by their version,
    locale and content hash; conflicting HTML for the same hash stops the merge.
    Local champion rows take precedence; missing cloud rows remain.
-5. Verifies cloud-owned table checksums, local guide/RiftGG checksums and validated
+5. Verifies cloud-owned table checksums, local guide checksums and validated
    foreign keys. Retains the original target database under `wr_before_cutover_*`,
    renames the candidate to `wildrift`, updates both release env and PM2 env, and
    checks the API statistics date before saving PM2 state.

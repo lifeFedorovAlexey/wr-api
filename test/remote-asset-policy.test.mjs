@@ -68,6 +68,6 @@ test("rejects localhost, ip literals, and disallowed hosts", () => {
 });
 
 test("retired provider assets are denied", () => {
-  assert.equal(isAllowedRemoteAssetUrl("https://assets.riftgg.app/items/control-ward.webp"), false);
-  assert.equal(isAllowedRemoteAssetUrl("https://riftgg.app/items/control-ward.webp"), false);
+  assert.equal(isAllowedRemoteAssetUrl("https://assets.retired.example/items/control-ward.webp"), false);
+  assert.equal(isAllowedRemoteAssetUrl("https://retired.example/items/control-ward.webp"), false);
 });

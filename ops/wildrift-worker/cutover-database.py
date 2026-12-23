@@ -59,9 +59,18 @@ def table_metadata(db):
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' ORDER BY c.relname;""")
 
 
-def worker_table(name):
-    return name.startswith(('guide_','riftgg_cn_')) or name in {
-      'champions','champion_guides','champion_stats_history','champion_stats_snapshots','scrape_runs','scrape_job_state','patch_note_source_revisions'}
+def local_guide_tables(names):
+    # Protect intact archived guide datasets without claiming unrelated tables.
+    tables = set(names)
+    local = {name for name in tables if name.startswith('guide_') or name == 'champion_guides'}
+    suffixes = ('_cn_dictionaries', '_cn_matchups', '_cn_builds')
+    for name in tables:
+        if name.endswith(suffixes[0]):
+            prefix = name.removesuffix(suffixes[0])
+            family = {prefix + suffix for suffix in suffixes}
+            if family <= tables:
+                local.update(family)
+    return local
 
 
 def fingerprint(db,name,ignore=()):
@@ -228,7 +237,12 @@ def main():
     base_metadata=table_metadata(base_db)
     if metadata!=base_metadata:
         raise RuntimeError('Target schema differs from the original migration dump; automatic replacement refused')
-    source_owned=[name for name in names if not worker_table(name)]
+    local_guides = local_guide_tables(names)
+    local_tables = local_guides | {
+        'champions', 'champion_stats_history', 'champion_stats_snapshots',
+        'scrape_runs', 'scrape_job_state', 'patch_note_source_revisions',
+    }
+    source_owned=[name for name in names if name not in local_tables]
     verify_local_baseline(base_db,'wildrift',source_owned)
     prepare=vps('prepare',stamp,targetUrl=target_url)
     emit('source_configuration_verified',hostKeyVerified=prepare['hostKeyVerified'])
@@ -255,8 +269,8 @@ def main():
         if table_metadata(candidate)!=metadata:
             raise RuntimeError('Cloud schema changed; automatic replacement refused')
         expected={name:fingerprint(candidate,name) for name in source_owned}
-        worker=[name for name in names if worker_table(name)]
-        protected={name:fingerprint('wildrift',name) for name in worker if name.startswith(('guide_','riftgg_cn_')) or name=='champion_guides'}
+        worker=[name for name in names if name in local_tables]
+        protected={name:fingerprint('wildrift',name) for name in worker if name in local_guides}
         worker_data=run/'worker-data.sql'
         dump('wildrift',worker_data,worker)
         base_max=int(pg(base_db,'SELECT coalesce(max(id),0) FROM public.champion_stats_snapshots;').strip())
