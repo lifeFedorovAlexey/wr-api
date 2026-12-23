@@ -1,3 +1,4 @@
+import { waitForPublication } from "../lib/publicationCheck.mjs";
 import { randomInt } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { pathToFileURL } from "node:url";
@@ -759,7 +760,11 @@ export async function verifyWebsiteStats() {
 
 async function main() {
   try {
+    const initial = await waitForPublication(SITE_URL);
     const report = await verifyWebsiteStats();
+    if (initial !== await waitForPublication(SITE_URL, { attempts: 1 })) {
+      throw new Error("Statistics changed during verification");
+    }
     console.log(
       `[cn-stats-verify] website samples=${report.samples.length} skipped=${report.skippedSlices.length} tolerance=${TOLERANCE}`,
     );

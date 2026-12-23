@@ -2,7 +2,7 @@ name: Sync Patch Notes
 
 on:
   schedule:
-    - cron: "12,42 * * * *"
+    - cron: "47 7,9,13,17,21 * * *"
   workflow_dispatch:
     inputs:
       force:
