@@ -786,11 +786,11 @@ test("resolves unique champion heading typos and keeps unrelated accordion headi
 });
 
 test("keeps qualified Yordle items separate from their base items in both locales", () => {
-  const redemption = { slug: "redemption", name: "Redemption", imageUrl: "https://example.com/redemption.png" };
+  const redemption = { slug: "redemption", name: "Redemption", imageUrl: "https://cmsassets.rgpub.io/redemption.png" };
   const runaansHurricane = {
     slug: "runaans-hurricane",
     name: "Runaan's Hurricane",
-    imageUrl: "https://example.com/runaans-hurricane.png",
+    imageUrl: "https://cmsassets.rgpub.io/runaans-hurricane.png",
   };
   const catalog = {
     ...emptyCatalog,
@@ -2044,8 +2044,8 @@ test("parses 7.3 Smite adjustments as the same localized spell in both locales",
     const spell = {
       slug: "smite",
       name: locale === "ru-ru" ? "Кара" : "Smite",
-      imageUrl: "https://assets.example.test/smite.png",
-      tooltipImageUrl: "https://assets.example.test/smite.png",
+      imageUrl: "https://cmsassets.rgpub.io/smite.png",
+      tooltipImageUrl: "https://cmsassets.rgpub.io/smite.png",
     };
     const catalog = {
       ...emptyCatalog,
