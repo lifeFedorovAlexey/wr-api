@@ -52,7 +52,7 @@ def run(args, env=None, timeout=60):
                             text=True, timeout=timeout, check=False)
     if result.returncode:
         # Do not include child output: a DB client may print its connection URL.
-        raise RuntimeError(f'{Path(args[0]).name} {args[1]} exited {result.returncode}')
+        raise RuntimeError(f'{Path(args[0]).name} exited {result.returncode}')
     return result.stdout
 
 
@@ -238,8 +238,10 @@ def install(manifest):
     config = ROOT / '.env'
     original = config.read_text()
     atomic_write(BACKUP, original)
-    release_id = 'deploy-' + manifest['tag'] + '-' + str(time.time_ns())
+    release_id = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d%H%M%S%f')[:17] + '-' + str(os.getpid())
     release_dir = EXPORT / 'releases' / release_id
+    if release_dir.exists():
+        raise RuntimeError('Snapshot release ID collision')
     env = {**os.environ, 'WORKER_IMAGE': manifest['image'],
            'SCRAPE_REVISION': manifest['api'] + ':' + manifest['data']}
     committed = False
@@ -255,13 +257,12 @@ def install(manifest):
             raise RuntimeError('Worker configuration changed concurrently')
         atomic_write(config, replace_config(original, manifest['image'], env['SCRAPE_REVISION']))
         database_smoke(env)
-        # The existing publisher selects the newest completed export. Timers are
-        # paused, and the canary itself is that export; never export it twice.
+        # Publish only the validated snapshot produced by this invocation.
         newest = max((EXPORT / 'releases').iterdir(), key=lambda p: p.stat().st_mtime_ns)
         if newest != release_dir:
             raise RuntimeError('A concurrent export appeared; keeping the previous image')
         record('publishing_snapshot', release=manifest['tag'], datasets=count)
-        run([str(ROOT / 'publish-public-data.sh')], timeout=600)
+        run([str(ROOT / 'publish-public-data.sh'), release_id], timeout=600)
         transaction = json.loads(JOURNAL.read_text())
         transaction['committed'] = True
         atomic_write(JOURNAL, json.dumps(transaction))
