@@ -70,11 +70,11 @@ test("a 90-minute guide timeout leaves the full retry interval for other work", 
 
 test("retired imports cannot run or break monitoring of historical jobs", async () => {
   assert.deepEqual(parseJobs().sort(), ["guides", "patch-notes", "stats"]);
-  assert.throws(() => parseJobs("riftgg"), /Unknown scrape job/);
-  assert.throws(() => commandsFor("riftgg", "/app"), /Unknown job/);
+  assert.throws(() => parseJobs("retired-source"), /Unknown scrape job/);
+  assert.throws(() => commandsFor("retired-source", "/app"), /Unknown job/);
   const { readScrapeStatus } = await import("../lib/scrapeStore.mjs");
-  const rows = [[{ now: new Date() }], [{ job: "stats" }, { job: "riftgg" }], [{ job: "riftgg", status: "failed" }]];
+  const rows = [[{ now: new Date() }], [{ job: "stats" }, { job: "retired-source" }], [{ job: "retired-source", status: "failed" }]];
   const status = await readScrapeStatus(async () => rows.shift());
   assert.deepEqual(status.jobs.map(row => row.job), ["stats"]);
-  assert.equal(status.history[0].job, "riftgg");
+  assert.equal(status.history[0].job, "retired-source");
 });
