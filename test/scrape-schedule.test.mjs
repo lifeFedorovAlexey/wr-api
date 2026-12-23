@@ -60,3 +60,10 @@ test("targeted stats runs keep the champion catalog and icon refresh path", () =
     args: [path.join(root, "scripts", "sync-all-data.mjs"), "--skip-riftgg", "--skip-guides", "ahri", "akali"],
   }]);
 });
+
+test("a 90-minute guide timeout leaves the full retry interval for other work", () => {
+  const state = { last_started_at: "2026-12-23T11:36:31Z", last_finished_at: "2026-12-23T13:06:31Z" };
+  assert.equal(eligibility(JOBS.guides, state, "2026-12-23T13:21:30Z").reason, "retry-backoff");
+  assert.equal(eligibility(JOBS.guides, state, "2026-12-23T13:21:31Z").due, true);
+  assert.equal(eligibility(JOBS.stats, {}, "2026-12-23T13:07:00Z").due, true);
+});

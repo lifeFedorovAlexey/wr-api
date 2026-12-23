@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
         run: python3 ops/wildrift-worker/release.py build
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.source.outputs.build == 'true'
         with:
           name: worker-release-manifest

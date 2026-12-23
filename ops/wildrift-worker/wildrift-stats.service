@@ -1,0 +1,16 @@
+[Unit]
+Description=Wild Rift CN statistics
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/services/wildrift-worker
+ExecStart=/usr/bin/docker compose run --rm -T --name wildrift-stats worker --jobs stats
+# compose --rm already removes the container after a successful oneshot run.
+ExecStop=-/usr/bin/docker stop -t 15 wildrift-stats
+TimeoutStartSec=1h
+TimeoutStopSec=30
+KillMode=control-group
+
