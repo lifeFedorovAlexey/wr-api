@@ -1,7 +1,7 @@
 [Unit]
-Description=Check Wild Rift scrape schedule every minute
+Description=Check Wild Rift patch notes every 15 minutes
 [Timer]
-OnCalendar=*-*-* *:*:00
+OnCalendar=*-*-* *:11,26,41,56:00
 AccuracySec=1s
 Persistent=true
 Unit=wildrift-scraper.service

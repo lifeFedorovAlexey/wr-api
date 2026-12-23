@@ -1,4 +1,4 @@
-name: Sync All Data
+name: Sync CN Statistics (fallback)
 
 on:
   schedule:

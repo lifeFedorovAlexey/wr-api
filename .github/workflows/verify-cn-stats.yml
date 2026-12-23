@@ -2,8 +2,8 @@ name: Verify CN Stats Against Source
 
 on:
   schedule:
-    # 08:00 Europe/Moscow (UTC+3).
-    - cron: "0 5 * * *"
+    # 08:52 Europe/Moscow (UTC+3).
+    - cron: "52 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ jobs:
   verify:
     name: Verify random stats samples
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Checkout API repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
