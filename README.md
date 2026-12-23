@@ -21,9 +21,7 @@ npm run setup:admin
 npm run setup:champion-lore
 npm run import:champions
 npm run import:champion-lore
-npm run import:riftgg-cn-stats
 npm run setup:guides
-npm run setup:riftgg-cn-stats
 npm run setup:news
 npm run setup:quizzes
 npm run setup:quiz-media-storage
@@ -228,7 +226,6 @@ Deploys to Timeweb run from GitHub Actions on pushes to `main`.
 ## Scheduled jobs
 
 - `.github/workflows/update-champions.yml` refreshes champion stats
-- `.github/workflows/update-riftgg-cn-stats.yml` imports daily RiftGG CN data
 
 ## Люкс в общем чате
 

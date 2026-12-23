@@ -3,13 +3,6 @@ import puppeteer from "puppeteer";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
-import {
-  buildRiftGgGuidePayload,
-  parseRiftGgCnStatsHtml,
-  normalizeRiftGgCnStats,
-} from "../lib/riftggCnStats.mjs";
-import { getSourceChampionSlugCandidates } from "../lib/championSlug.mjs";
-
 const require = createRequire(import.meta.url);
 const FALLBACK_LANE_LABELS = {
   top: "Барон",
@@ -30,16 +23,11 @@ function fallbackLocalizeGuideLane(value = "") {
   return FALLBACK_LANE_LABELS[normalized] || fallbackRepairGuideText(value);
 }
 
-function fallbackMapToRiotSlug(value = "") {
-  return String(value || "").trim().toLowerCase();
-}
-
 async function fallbackScrapeGuide() {
   return { variants: [] };
 }
 
 let scrapeGuide = fallbackScrapeGuide;
-let mapToRiotSlug = fallbackMapToRiotSlug;
 let localizeGuideLane = fallbackLocalizeGuideLane;
 let repairGuideText = fallbackRepairGuideText;
 
@@ -48,7 +36,6 @@ try {
   const guideShared = require("../../ui/shared/guides-shared.js");
 
   scrapeGuide = uiGuideParser?.scrapeGuide || fallbackScrapeGuide;
-  mapToRiotSlug = guideShared?.mapToRiotSlug || fallbackMapToRiotSlug;
   localizeGuideLane = guideShared?.localizeGuideLane || fallbackLocalizeGuideLane;
   repairGuideText = guideShared?.repairGuideText || fallbackRepairGuideText;
 } catch {}
@@ -86,61 +73,6 @@ function buildPuppeteerLaunchOptions(options = {}) {
     args,
   };
 }
-
-const RIFT_SECTION_REPORTS = [
-  {
-    key: "matchups",
-    title: "Матчапы",
-    label: "матчапы",
-    expectedVisibleCount: (count) => count,
-    expandAll: true,
-  },
-  {
-    key: "coreItems",
-    title: "Основные предметы",
-    label: "предметы",
-    expectedVisibleCount: (count) => Math.min(count, 7),
-    expandAll: false,
-  },
-  {
-    key: "runes",
-    title: "Руны",
-    label: "руны",
-    expectedVisibleCount: (count) => Math.min(count, 7),
-    expandAll: false,
-  },
-  {
-    key: "spells",
-    title: "Заклинания",
-    label: "заклинания",
-    expectedVisibleCount: (count) => Math.min(count, 7),
-    expandAll: false,
-  },
-];
-
-const RIFT_BUILD_VISIBLE_LIMIT = 7;
-
-const RIFT_RANK_LABEL = {
-  diamond_plus: "Алмаз",
-  master_plus: "Мастер",
-  challenger: "ГМ",
-  super_server: "Претендент",
-};
-
-const RIFT_RANK_ALIASES = {
-  diamond_plus: ["Алмаз", "Diamond+"],
-  master_plus: ["Мастер", "Master+"],
-  challenger: ["ГМ", "Challenger"],
-  super_server: ["Претендент", "Super Server"],
-};
-
-const RIFT_LANE_ALIASES = {
-  top: ["Барон", "Baron", "Solo", "Top"],
-  jungle: ["Лес", "Jungle"],
-  mid: ["Мид", "Mid"],
-  adc: ["Дракон", "Dragon", "ADC", "Duo"],
-  support: ["Саппорт", "Support"],
-};
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {
@@ -201,7 +133,6 @@ What it checks:
   - local guide pages in the browser
   - local wr-api guide payloads
   - WildRiftFire donor guide variants
-  - RiftGG CN stats source
 
 Examples:
   npm run audit:guides:ui -- --slug kalista
@@ -280,209 +211,6 @@ function variantHasBuilds(variant) {
   ].some((items) => Array.isArray(items) && items.length);
 }
 
-function buildSourceRiftPayload(normalized) {
-  const dictionariesByKind = {
-    item: [],
-    rune: [],
-    spell: [],
-  };
-
-  for (const row of normalized?.dictionaries || []) {
-    if (!row?.slug || !dictionariesByKind[row.kind]) continue;
-    dictionariesByKind[row.kind].push(row);
-  }
-
-  return (
-    buildRiftGgGuidePayload({
-      matchupRows: normalized?.matchups || [],
-      buildRows: normalized?.builds || [],
-      opponentRows: [],
-      itemRows: dictionariesByKind.item,
-      runeRows: dictionariesByKind.rune,
-      spellRows: dictionariesByKind.spell,
-    }) || null
-  );
-}
-
-function createBuildSignature(entrySlugs = []) {
-  return (Array.isArray(entrySlugs) ? entrySlugs : [])
-    .map((value) => String(value || "").trim())
-    .filter(Boolean)
-    .join("|");
-}
-
-function createEmptyComparisonData() {
-  return {
-    dataDate: null,
-    totalCount: 0,
-    visibleCount: 0,
-    visibleNames: [],
-    slugs: [],
-    signatureList: [],
-    visibleSignatureList: [],
-  };
-}
-
-function getRiftDictionaryBySection(riftgg, sectionKey) {
-  if (sectionKey === "coreItems") return riftgg?.dictionaries?.items || {};
-  if (sectionKey === "runes") return riftgg?.dictionaries?.runes || {};
-  if (sectionKey === "spells") return riftgg?.dictionaries?.spells || {};
-  return {};
-}
-
-function extractRiftSectionComparisonData(riftgg, rank, lane, sectionKey) {
-  const block = (riftgg?.[sectionKey] || []).find(
-    (item) => item?.rank === rank && item?.lane === lane,
-  );
-
-  if (!block) {
-    return createEmptyComparisonData();
-  }
-
-  if (sectionKey === "matchups") {
-    const entries = Array.isArray(block.entries) ? block.entries : [];
-    const slugs = entries
-      .map((entry) => String(entry?.opponentSlug || "").trim())
-      .filter(Boolean);
-    const visibleNames = entries
-      .map((entry) => repairGuideText(String(entry?.opponent?.name || entry?.opponentSlug || "").trim()))
-      .filter(Boolean);
-
-    return {
-      dataDate: block.dataDate || null,
-      totalCount: slugs.length,
-      visibleCount: slugs.length,
-      visibleNames,
-      slugs,
-      signatureList: slugs,
-      visibleSignatureList: slugs,
-    };
-  }
-
-  const dictionary = getRiftDictionaryBySection(riftgg, sectionKey);
-  const entries = Array.isArray(block.entries) ? block.entries : [];
-  const visibleEntries = entries.slice(0, RIFT_BUILD_VISIBLE_LIMIT);
-  const signatureList = entries
-    .map((entry) => createBuildSignature(entry?.entrySlugs || []))
-    .filter(Boolean);
-  const visibleSignatureList = visibleEntries
-    .map((entry) => createBuildSignature(entry?.entrySlugs || []))
-    .filter(Boolean);
-  const visibleNames = visibleEntries.flatMap((entry) =>
-    (Array.isArray(entry?.entrySlugs) ? entry.entrySlugs : [])
-      .map((slug) => dictionary?.[slug]?.name || slug)
-      .filter(Boolean),
-  );
-
-  return {
-    dataDate: block.dataDate || null,
-    totalCount: signatureList.length,
-    visibleCount: visibleSignatureList.length,
-    visibleNames,
-    slugs: [],
-    signatureList,
-    visibleSignatureList,
-  };
-}
-
-async function fetchRiftExpectation(slug) {
-  const candidates = getRiftGgSlugCandidates(slug);
-  const failures = [];
-
-  for (const sourceSlug of candidates) {
-    const url = buildRiftGgStatsUrl(sourceSlug);
-
-    try {
-      const response = await fetch(url, { cache: "no-store" });
-
-      if (!response.ok) {
-        failures.push(`HTTP ${response.status} for ${url}`);
-        continue;
-      }
-
-      const html = await response.text();
-      const parsed = parseRiftGgCnStatsHtml(html);
-      const normalized = normalizeRiftGgCnStats(slug, parsed);
-
-      return {
-        url,
-        riftgg: buildSourceRiftPayload(normalized),
-      };
-    } catch (error) {
-      failures.push(`${error?.message || error} for ${url}`);
-    }
-  }
-
-  throw new Error(
-    `RiftGG fetch failed for ${slug}: ${failures.join("; ") || "no candidate URLs"}`,
-  );
-}
-
-function getRiftGgSlugCandidates(slug) {
-  return Array.from(new Set([
-    ...getSourceChampionSlugCandidates(slug, "riftgg"),
-    mapToRiotSlug(slug),
-    String(slug || "").trim().toLowerCase(),
-  ].filter(Boolean)));
-}
-
-function buildRiftGgStatsUrl(sourceSlug) {
-  return `https://www.riftgg.app/en/champions/${encodeURIComponent(String(sourceSlug || "").trim())}/cn-stats`;
-}
-
-async function listButtonLabels(page) {
-  return await page.evaluate(() =>
-    Array.from(document.querySelectorAll("button"))
-      .map((button) => button.innerText.trim())
-      .filter(Boolean),
-  );
-}
-
-async function clickButtonByLabels(page, labels) {
-  const clicked = await page.evaluate((targetLabels) => {
-    const buttons = Array.from(document.querySelectorAll("button"));
-    const normalizedTargets = targetLabels
-      .map((value) => String(value || "").trim().toLowerCase())
-      .filter(Boolean);
-    const target = buttons.find((button) =>
-      normalizedTargets.includes(button.innerText.trim().toLowerCase()),
-    );
-    if (!target) return null;
-    target.click();
-    return target.innerText.trim();
-  }, labels);
-
-  await page.waitForFunction(
-    () => document.readyState === "complete",
-    { timeout: 2000 },
-  ).catch(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 120));
-
-  return clicked;
-}
-
-async function expandMatchupsSection(page) {
-  const clicked = await page.evaluate(() => {
-    const headings = Array.from(document.querySelectorAll("h2"));
-    const heading = headings.find((node) => node.textContent.trim() === "Матчапы");
-    const section = heading?.closest("section");
-    if (!section) return false;
-
-    const buttons = Array.from(section.querySelectorAll("button"));
-    const target = buttons.find((button) => /весь список/i.test(button.innerText.trim()));
-    if (!target) return false;
-
-    target.click();
-    return true;
-  });
-
-  if (clicked) {
-    await new Promise((resolve) => setTimeout(resolve, 120));
-  }
-
-  return clicked;
-}
-
 async function getGuideSectionSnapshot(page, title) {
   return await page.evaluate((targetTitle) => {
     const headings = Array.from(document.querySelectorAll("h2"));
@@ -544,32 +272,6 @@ async function getGuideSectionSnapshot(page, title) {
   }, title);
 }
 
-function collectUiCombos(apiGuide) {
-  const combos = new Set();
-
-  for (const collectionKey of ["matchups", "coreItems", "runes", "spells"]) {
-    for (const row of apiGuide?.riftgg?.[collectionKey] || []) {
-      if (!row?.rank || !row?.lane) continue;
-      combos.add(`${row.rank}::${row.lane}`);
-    }
-  }
-
-  return Array.from(combos);
-}
-
-function collectUiLanesForRank(apiGuide, rank) {
-  const lanes = new Set();
-
-  for (const collectionKey of ["matchups", "coreItems", "runes", "spells"]) {
-    for (const row of apiGuide?.riftgg?.[collectionKey] || []) {
-      if (row?.rank !== rank || !row?.lane) continue;
-      lanes.add(row.lane);
-    }
-  }
-
-  return Array.from(lanes);
-}
-
 function collectExpectedWrfLabels(wrfGuide) {
   return (wrfGuide?.variants || [])
     .filter(variantHasBuilds)
@@ -581,82 +283,6 @@ function createIssue(section, message, extra = {}) {
   return { section, message, ...extra };
 }
 
-function normalizeNames(values = []) {
-  return Array.from(
-    new Set(
-      values
-        .map((value) => repairGuideText(String(value || "").trim()))
-        .filter(Boolean),
-    ),
-  );
-}
-
-function summarizeNames(values = [], limit = 5) {
-  const names = normalizeNames(values).slice(0, limit);
-  return names.length ? names.join(", ") : "нет";
-}
-
-function normalizeDateKey(value) {
-  const raw = String(value || "").trim();
-  if (!raw) return null;
-  const plainDateMatch = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (plainDateMatch) {
-    return plainDateMatch[1];
-  }
-
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) {
-    return raw;
-  }
-
-  return parsed.toISOString().slice(0, 10);
-}
-
-function computeSectionComparison({ report, snapshot, expected, siteSection }) {
-  const siteVisibleCount = snapshot?.visibleEntryCount || siteSection?.visibleCount || 0;
-  const siteTotalCount = siteSection?.totalCount ?? snapshot?.totalCount ?? siteVisibleCount;
-  const sourceTotalCount = expected?.totalCount || 0;
-  const sourceVisibleCount = expected?.visibleCount ?? report.expectedVisibleCount(sourceTotalCount);
-  const siteNames = normalizeNames(siteSection?.visibleNames || []);
-  const sourceNames = normalizeNames(expected?.visibleNames || []);
-  const siteSlugs = normalizeNames(siteSection?.slugs || []);
-  const sourceSlugs = normalizeNames(expected?.slugs || []);
-  const siteSignatures =
-    report.key === "matchups" ? siteSection?.signatureList || [] : siteSection?.visibleSignatureList || [];
-  const sourceSignatures =
-    report.key === "matchups" ? expected?.signatureList || [] : expected?.visibleSignatureList || [];
-  const namesOverlap =
-    siteSignatures.length === sourceSignatures.length &&
-    sourceSignatures.every((value, index) => siteSignatures[index] === value);
-  const countsMatch = siteVisibleCount === sourceVisibleCount && siteTotalCount === sourceTotalCount;
-  const siteDateKey = normalizeDateKey(siteSection?.dataDate);
-  const sourceDateKey = normalizeDateKey(expected?.dataDate);
-  const sameDate =
-    !siteDateKey ||
-    !sourceDateKey ||
-    siteDateKey === sourceDateKey;
-  const ok = countsMatch && namesOverlap;
-  const status = ok ? "match" : sameDate ? "same-date-mismatch" : "source-drift";
-
-  return {
-    sectionKey: report.key,
-    sectionLabel: report.label,
-    siteVisibleCount,
-    siteTotalCount,
-    sourceVisibleCount,
-    sourceTotalCount,
-    siteNames,
-    sourceNames,
-    siteSlugs,
-    sourceSlugs,
-    siteDataDate: siteDateKey,
-    sourceDataDate: sourceDateKey,
-    sameDate,
-    ok,
-    status,
-  };
-}
-
 async function auditGuide({
   browser,
   uiOrigin,
@@ -664,14 +290,12 @@ async function auditGuide({
   slug,
 }) {
   const issues = [];
-  const comparisons = [];
   const page = await browser.newPage();
 
   try {
-    const [apiGuide, wrfGuide, riftExpectation] = await Promise.all([
+    const [apiGuide, wrfGuide] = await Promise.all([
       fetchGuidePayload(apiOrigin, slug),
       scrapeGuide(slug),
-      fetchRiftExpectation(slug),
     ]);
 
     await page.goto(`${uiOrigin}/guides/${encodeURIComponent(slug)}`, {
@@ -705,132 +329,10 @@ async function auditGuide({
       }
     }
 
-    const combos = collectUiCombos(apiGuide);
-    const checkedCombos = new Set();
-
-    for (const combo of combos) {
-      const [rank, lane] = combo.split("::");
-      const rankLabel = RIFT_RANK_LABEL[rank];
-      const laneLabel = localizeGuideLane(lane);
-      const rankAliases = RIFT_RANK_ALIASES[rank] || [rankLabel].filter(Boolean);
-      const laneAliases = RIFT_LANE_ALIASES[lane] || [laneLabel].filter(Boolean);
-      const lanesForRank = collectUiLanesForRank(apiGuide, rank);
-
-      if (!rankLabel || !laneLabel) continue;
-      if (checkedCombos.has(combo)) continue;
-      checkedCombos.add(combo);
-
-      const clickedRank = await clickButtonByLabels(page, rankAliases);
-      if (!clickedRank) {
-        issues.push(createIssue("ui-tabs", "Rank tab is missing in UI", {
-          rank,
-          expectedLabels: rankAliases,
-          availableButtons: await listButtonLabels(page),
-        }));
-        continue;
-      }
-
-      const clickedLane = await clickButtonByLabels(page, laneAliases);
-      if (!clickedLane) {
-        if (!(lanesForRank.length === 1 && lanesForRank[0] === lane)) {
-          issues.push(createIssue("ui-tabs", "Lane tab is missing in UI", {
-            rank,
-            lane,
-            expectedLabels: laneAliases,
-            availableButtons: await listButtonLabels(page),
-          }));
-          continue;
-        }
-      }
-
-      for (const report of RIFT_SECTION_REPORTS) {
-        if (report.expandAll) {
-          await expandMatchupsSection(page);
-        }
-
-        const expected = extractRiftSectionComparisonData(riftExpectation.riftgg, rank, lane, report.key);
-        const siteSection = extractRiftSectionComparisonData(apiGuide?.riftgg, rank, lane, report.key);
-        const snapshot = await getGuideSectionSnapshot(page, report.title);
-        const comparison = {
-          rank,
-          lane,
-          ...computeSectionComparison({
-            report,
-            snapshot,
-            expected,
-            siteSection,
-          }),
-        };
-        comparisons.push(comparison);
-
-        if (!snapshot.exists) {
-          issues.push(createIssue("riftgg", "UI section is missing", {
-            title: report.title,
-            rank,
-            lane,
-            expectedCount: expected.totalCount,
-          }));
-          continue;
-        }
-
-        const hasEmptyState = snapshot.text.includes("RiftGG пока не отдаёт этот блок");
-
-        if (expected.totalCount > 0 && hasEmptyState) {
-          issues.push(createIssue("riftgg", "UI shows empty state while source has entries", {
-            title: report.title,
-            rank,
-            lane,
-            expectedCount: expected.totalCount,
-            visibleNames: expected.visibleNames,
-            sampleSlugs: expected.slugs,
-          }));
-          continue;
-        }
-
-        if (
-          expected.totalCount > 0 &&
-          ((report.key === "matchups" && expected.signatureList.length) ||
-            (report.key !== "matchups" && expected.visibleSignatureList.length))
-        ) {
-          const matchedName =
-            report.key === "matchups"
-              ? expected.signatureList.find((item) => siteSection.signatureList.includes(item))
-              : expected.visibleSignatureList.find((item) => siteSection.visibleSignatureList.includes(item)) ||
-                expected.visibleNames.find((name) =>
-                  snapshot.text.includes(name) || snapshot.itemNames.includes(name),
-                );
-
-          if (!matchedName) {
-            issues.push(createIssue("riftgg", "UI section does not show expected source items", {
-              title: report.title,
-              rank,
-              lane,
-              visibleNames: expected.visibleNames,
-              sampleSlugs: expected.slugs,
-              siteNames: snapshot.itemNames,
-              siteSlugs: snapshot.linkedGuideSlugs,
-            }));
-          }
-        }
-
-        if (expected.totalCount === 0 && !hasEmptyState && !snapshot.text.includes("Процент побед")) {
-          issues.push(createIssue("riftgg", "UI section looks filled although source has no entries", {
-            title: report.title,
-            rank,
-            lane,
-          }));
-        }
-      }
-    }
-
-    const comparisonMismatches = comparisons.filter((item) => !item.ok);
     return {
       slug,
-      ok: issues.length === 0 && comparisonMismatches.length === 0,
+      ok: issues.length === 0,
       issues,
-      comparisons,
-      comparisonMismatches,
-      checkedCombos: Array.from(checkedCombos),
       expectedWrfVariants: expectedWrfLabels.length,
     };
   } finally {
@@ -905,65 +407,16 @@ async function runAudit(options = {}, callbacks = {}) {
   };
 }
 
-function printComparisonRows(result) {
-  const grouped = new Map();
-
-  for (const row of result.comparisons || []) {
-    const key = `${row.rank}::${row.lane}`;
-    if (!grouped.has(key)) {
-      grouped.set(key, []);
-    }
-    grouped.get(key).push(row);
-  }
-
-  for (const [key, rows] of grouped) {
-    const [rank, lane] = key.split("::");
-    const comboLabel = `${RIFT_RANK_LABEL[rank] || rank} / ${localizeGuideLane(lane) || lane}`;
-    console.log(`[guides-ui-audit] ${result.slug} ${comboLabel}`);
-
-    for (const row of rows) {
-      const siteCountText =
-        row.sectionKey === "matchups"
-          ? `total=${row.siteTotalCount} visible=${row.siteVisibleCount}`
-          : `visible=${row.siteVisibleCount}`;
-      const sourceCountText =
-        row.sectionKey === "matchups"
-          ? `total=${row.sourceTotalCount} visible=${row.sourceVisibleCount}`
-          : `total=${row.sourceTotalCount} visible=${row.sourceVisibleCount}`;
-      const siteNamesText =
-        row.sectionKey === "matchups"
-          ? summarizeNames(row.siteSlugs.length ? row.siteSlugs : row.siteNames)
-          : summarizeNames(row.siteNames);
-      const sourceNamesText =
-        row.sectionKey === "matchups"
-          ? summarizeNames(row.sourceSlugs.length ? row.sourceSlugs : row.sourceNames)
-          : summarizeNames(row.sourceNames);
-
-      console.log(
-        `  ${row.sectionLabel}: сайт ${siteCountText} date=${row.siteDataDate || "n/a"} names=[${siteNamesText}]`,
-      );
-      console.log(
-        `  ${row.sectionLabel}: RiftGG ${sourceCountText} date=${row.sourceDataDate || "n/a"} names=[${sourceNamesText}]`,
-      );
-      console.log(
-        `  итог: ${row.ok ? "совпало" : row.status === "source-drift" ? "не совпало (source drift)" : "не совпало (same-date mismatch)"}`,
-      );
-    }
-  }
-}
-
 function printResult(result) {
-  printComparisonRows(result);
-
   if (result.ok) {
     console.log(
-      `[guides-ui-audit] ${result.slug} -> ok | combos=${result.checkedCombos.length} wrfVariants=${result.expectedWrfVariants}`,
+      `[guides-ui-audit] ${result.slug} -> ok | wrfVariants=${result.expectedWrfVariants}`,
     );
     return;
   }
 
   console.log(
-    `[guides-ui-audit] ${result.slug} -> failed | issues=${result.issues.length} mismatches=${result.comparisonMismatches?.length || 0} combos=${result.checkedCombos.length}`,
+    `[guides-ui-audit] ${result.slug} -> failed | issues=${result.issues.length}`,
   );
 
   for (const issue of result.issues) {
@@ -972,13 +425,6 @@ function printResult(result) {
       .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
       .join(" ");
     console.log(`  - [${issue.section}] ${issue.message}${details ? ` | ${details}` : ""}`);
-  }
-
-  for (const mismatch of result.comparisonMismatches || []) {
-    const comboLabel = `${RIFT_RANK_LABEL[mismatch.rank] || mismatch.rank} / ${localizeGuideLane(mismatch.lane) || mismatch.lane}`;
-    console.log(
-      `  - [compare] ${comboLabel} ${mismatch.sectionLabel} ${mismatch.status} | siteDate=${mismatch.siteDataDate || "n/a"} sourceDate=${mismatch.sourceDataDate || "n/a"} siteVisible=${mismatch.siteVisibleCount} siteTotal=${mismatch.siteTotalCount} sourceVisible=${mismatch.sourceVisibleCount} sourceTotal=${mismatch.sourceTotalCount}`,
-    );
   }
 }
 
@@ -1021,12 +467,6 @@ if (isMainModule) {
 export {
   DEFAULT_API_ORIGIN,
   DEFAULT_UI_ORIGIN,
-  RIFT_SECTION_REPORTS,
-  buildRiftGgStatsUrl,
-  buildSourceRiftPayload,
-  computeSectionComparison,
-  extractRiftSectionComparisonData,
-  getRiftGgSlugCandidates,
   resolveAuditSlugs,
   runAudit,
 };

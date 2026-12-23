@@ -41,8 +41,6 @@ jobs:
       CHAMPION_ICONS_DIR: /tmp/wr-runtime/champion-icons
       CN_FETCH_TIMEOUT_MS: 30000
       CN_FETCH_RETRIES: 5
-      RIFTGG_REQUEST_TIMEOUT_MS: 20000
-      RIFTGG_FETCH_RETRIES: 2
       PUPPETEER_SKIP_DOWNLOAD: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

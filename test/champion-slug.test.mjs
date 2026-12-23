@@ -18,7 +18,6 @@ test("toCanonicalChampionSlug resolves legacy local aliases to official wild rif
 
 test("toCanonicalChampionSlug accepts canonical slugs unchanged", () => {
   assert.equal(toCanonicalChampionSlug("riot", "lee-sin"), "lee-sin");
-  assert.equal(toCanonicalChampionSlug("riftgg", "wukong"), "wukong");
   assert.equal(toCanonicalChampionSlug("riot", "ahri"), "ahri");
   assert.equal(toCanonicalChampionSlug("riot", "nunu-and-willump"), "nunu-and-willump");
   assert.equal(toCanonicalChampionSlug("wildriftfire", "nunu-willump"), "nunu-and-willump");
@@ -42,14 +41,6 @@ test("getChampionSlugAliases returns canonical and compatibility aliases", () =>
 });
 
 test("getSourceChampionSlugCandidates returns source-specific slug candidates with preferred source first", () => {
-  assert.deepEqual(
-    getSourceChampionSlugCandidates("nunu", "riftgg"),
-    ["nunu-and-willump", "nunu"],
-  );
-  assert.deepEqual(
-    getSourceChampionSlugCandidates("monkeyking", "riftgg"),
-    ["wukong", "monkeyking"],
-  );
   assert.deepEqual(
     getSourceChampionSlugCandidates("xinzhao", "riot"),
     ["xin-zhao", "xinzhao"],

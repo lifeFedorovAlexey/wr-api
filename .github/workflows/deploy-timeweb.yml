@@ -217,7 +217,6 @@ jobs:
             npm run setup:lux
             npm run setup:quizzes
             npm run setup:quiz-media-storage
-            npm run setup:riftgg-cn-stats
             npm run setup:news
             npm run setup:patch-notes
             npm run sync:patch-note-fallback-assets

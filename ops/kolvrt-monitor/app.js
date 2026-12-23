@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const page = location.pathname.split('/').filter(Boolean)[0] || '';
-const names = {stats:'CN-статистика',riftgg:'RiftGG',guides:'Гайды','patch-notes':'Патчноуты',yandex:'Яндекс',google:'Google'};
+const names = {stats:'CN-статистика',guides:'Гайды','patch-notes':'Патчноуты',yandex:'Яндекс',google:'Google'};
 const labels = {idle:'Ожидание',running:'Выполняется',success:'Успешно',passed:'Успешно',failed:'Ошибка',interrupted:'Прерван',unfinished:'Нет итогового отчёта',unknown:'Состояние неизвестно',unconfigured:'Не подключён',warning:'Требует внимания',offline:'Остановлен',blocked:'Блокировка',not_found:'Сайт не найден',cancelled:'Отменён',stopped:'Остановлен',timed_out:'Таймаут'};
 let snapshot, selectedJob = '', busy = false, receivedAt = 0;
 function el(tag, text, cls) { const node=document.createElement(tag); if(text!=null)node.textContent=text; if(cls)node.className=cls; return node; }

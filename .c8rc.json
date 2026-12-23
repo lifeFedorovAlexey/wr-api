@@ -10,7 +10,6 @@
     "api/utils/request-body.js",
     "api/utils/telegram.js",
     "lib/remoteAssetPolicy.mjs",
-    "lib/riftggCnStats.mjs",
     "lib/skins.mjs"
   ],
   "exclude": [

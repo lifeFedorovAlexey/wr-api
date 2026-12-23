@@ -20,10 +20,6 @@ test("allows known remote asset hosts over https", () => {
     true,
   );
   assert.equal(
-    isAllowedRemoteAssetUrl("https://assets.riftgg.app/items/control-ward.webp"),
-    true,
-  );
-  assert.equal(
     isAllowedRemoteAssetUrl("https://support-wildrift.riotgames.com/hc/article_attachments/360088706614"),
     true,
   );
@@ -69,4 +65,9 @@ test("rejects localhost, ip literals, and disallowed hosts", () => {
   assert.equal(isAllowedRemoteAssetUrl("https://localhost/private"), false);
   assert.equal(isAllowedRemoteAssetUrl("https://169.254.169.254/latest/meta-data"), false);
   assert.equal(isAllowedRemoteAssetUrl("https://evil.example.com/file.png"), false);
+});
+
+test("retired provider assets are denied", () => {
+  assert.equal(isAllowedRemoteAssetUrl("https://assets.riftgg.app/items/control-ward.webp"), false);
+  assert.equal(isAllowedRemoteAssetUrl("https://riftgg.app/items/control-ward.webp"), false);
 });
