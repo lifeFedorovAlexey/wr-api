@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import postgres from "postgres";
-import { acquireCoordinator, releaseCoordinator, claimJob, heartbeat, finishJob } from "../lib/scrapeStore.mjs";
+import { acquireStats, releaseStats, acquireCoordinator, releaseCoordinator, claimJob, heartbeat, finishJob } from "../lib/scrapeStore.mjs";
 import { runPatchNotesImport } from "../lib/patchNotesImport.mjs";
 
 test("PostgreSQL: mutual exclusion, stale lease recovery and successful/failed freshness", { skip: !process.env.SCRAPE_TEST_DATABASE_URL, timeout: 25000 }, async () => {
@@ -18,10 +18,17 @@ test("PostgreSQL: mutual exclusion, stale lease recovery and successful/failed f
     const first = await acquireCoordinator(a);
     assert.equal(first.acquired, true);
     assert.equal((await acquireCoordinator(b)).acquired, false);
-    const run = await claimJob(a, 'stats', 'kolvrt', { force: true });
-    await heartbeat(a, run.id, first.pid, 'fetch', 'redacted');
+    assert.equal((await acquireStats(b)).acquired, true);
+    assert.equal((await acquireStats(a)).acquired, false);
+    const run = await claimJob(b, 'stats', 'kolvrt', { force: true });
+    await heartbeat(b, run.id, (await b`select pg_backend_pid() as pid`)[0].pid, 'fetch', 'redacted');
+    const catalog = await claimJob(a, 'guides', 'kolvrt', { force: true });
+    assert.equal(catalog.due, true);
     assert.equal((await claimJob(a, 'riftgg', 'kolvrt', { force: true })).reason, 'active-lease');
-    await finishJob(a, run, 'failed', 'test failure', '');
+    await finishJob(a, catalog, 'interrupted', 'guide timeout', '');
+    assert.equal((await a`select status from scrape_runs where id = ${run.id}`)[0].status, 'running');
+    await finishJob(b, run, 'failed', 'test failure', '');
+    await releaseStats(b);
     assert.equal((await a`select last_success_at from scrape_job_state where job='stats'`)[0].last_success_at, null);
     const success = await claimJob(a, 'stats', 'kolvrt', { force: true });
     await finishJob(a, success, 'success', 'unchanged is success', '');

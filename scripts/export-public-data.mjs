@@ -21,7 +21,7 @@ const [routeSets, schemaModule, dbModule, scrapeStoreModule] = await Promise.all
 const { publicRoutes, guideDetailRoute, patchNotesDetailRoute } = routeSets;
 const { champions } = schemaModule;
 const { db, client } = dbModule;
-const { connectScrapeStore, acquireCoordinator, releaseCoordinator } = scrapeStoreModule;
+const { connectScrapeStore, acquireCoordinator, releaseCoordinator, acquireStats, releaseStats } = scrapeStoreModule;
 
 const SNAPSHOT_SCHEMA = "wildrift-public-snapshot";
 const SNAPSHOT_VERSION = 1;
@@ -204,41 +204,47 @@ async function main() {
     );
   }
 
-  console.log(`[public-export] release=${releaseId} step=stats`);
-  await add("updated-at", "updated-at.json", await invoke(route("/api/updated-at"), {
-    pathname: "/api/updated-at",
-  }));
-  await add(
-    "latest-stats-snapshot",
-    "latest-stats-snapshot.json",
-    await invoke(route("/api/latest-stats-snapshot"), { pathname: "/api/latest-stats-snapshot" }),
-  );
-  await add(
-    "winrates-snapshot",
-    "winrates-snapshot.json",
-    await invoke(route("/api/winrates-snapshot"), { pathname: "/api/winrates-snapshot" }),
-  );
-  await add(
-    "champion-history",
-    "champion-history.json",
-    await invoke(route("/api/champion-history"), { pathname: "/api/champion-history" }),
-  );
-  await add(
-    "tierlist-bulk:ru_ru",
-    "tierlist-bulk.ru-ru.json",
-    await invoke(route("/api/tierlist-bulk"), {
-      pathname: "/api/tierlist-bulk?lang=ru_ru",
-      query: { lang: "ru_ru" },
-    }),
-  );
-  await add(
-    "tierlist-bulk:en_us",
-    "tierlist-bulk.en-us.json",
-    await invoke(route("/api/tierlist-bulk"), {
-      pathname: "/api/tierlist-bulk?lang=en_us",
-      query: { lang: "en_us" },
-    }),
-  );
+  const statsLock = await acquireStats(coordinator);
+  if (!statsLock.acquired) throw new Error("Statistics import in progress");
+  try {
+    console.log(`[public-export] release=${releaseId} step=stats`);
+    await add("updated-at", "updated-at.json", await invoke(route("/api/updated-at"), {
+      pathname: "/api/updated-at",
+    }));
+    await add(
+      "latest-stats-snapshot",
+      "latest-stats-snapshot.json",
+      await invoke(route("/api/latest-stats-snapshot"), { pathname: "/api/latest-stats-snapshot" }),
+    );
+    await add(
+      "winrates-snapshot",
+      "winrates-snapshot.json",
+      await invoke(route("/api/winrates-snapshot"), { pathname: "/api/winrates-snapshot" }),
+    );
+    await add(
+      "champion-history",
+      "champion-history.json",
+      await invoke(route("/api/champion-history"), { pathname: "/api/champion-history" }),
+    );
+    await add(
+      "tierlist-bulk:ru_ru",
+      "tierlist-bulk.ru-ru.json",
+      await invoke(route("/api/tierlist-bulk"), {
+        pathname: "/api/tierlist-bulk?lang=ru_ru",
+        query: { lang: "ru_ru" },
+      }),
+    );
+    await add(
+      "tierlist-bulk:en_us",
+      "tierlist-bulk.en-us.json",
+      await invoke(route("/api/tierlist-bulk"), {
+        pathname: "/api/tierlist-bulk?lang=en_us",
+        query: { lang: "en_us" },
+      }),
+    );
+  } finally {
+    await releaseStats(coordinator);
+  }
 
   console.log(`[public-export] release=${releaseId} step=guides`);
   const guideList = await invoke(route("/api/guides"), { pathname: "/api/guides" });
