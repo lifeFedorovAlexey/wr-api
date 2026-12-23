@@ -26,7 +26,9 @@ install -o root -g root -m 0644 "$SOURCE/wildrift-monitor.service" /etc/systemd/
 install -o root -g root -m 0644 "$SOURCE/wildrift-scraper.service" /etc/systemd/system/
 install -o root -g root -m 0644 "$SOURCE/wildrift-worker-update.service" /etc/systemd/system/
 install -o root -g root -m 0644 "$SOURCE/wildrift-worker-update.timer" /etc/systemd/system/
+install -o root -g root -m 0644 "$SOURCE/wildrift-stats.service" "$SOURCE/wildrift-stats.timer" /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable --now wildrift-stats.timer
 [[ "$monitor_active" != active ]] || systemctl start wildrift-monitor.timer
 trap - EXIT
 systemctl enable --now wildrift-worker-update.timer

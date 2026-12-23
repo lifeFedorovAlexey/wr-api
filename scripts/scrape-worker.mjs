@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { JOBS, parseJobs, sanitizeLog } from "../lib/scrapeSchedule.mjs";
 import { commandsFor } from "../lib/scrapeCommands.mjs";
-import { connectScrapeStore, acquireCoordinator, releaseCoordinator, claimJob, heartbeat, finishJob, readScrapeStatus } from "../lib/scrapeStore.mjs";
+import { connectScrapeStore, acquireCoordinator, releaseCoordinator, acquireStats, releaseStats, claimJob, heartbeat, finishJob, readScrapeStatus } from "../lib/scrapeStore.mjs";
 
 const { values: args } = parseArgs({ options: {
   executor: { type: "string", default: "kolvrt" }, jobs: { type: "string" },
@@ -90,25 +90,37 @@ async function main() {
     } else console.log(JSON.stringify(data, null, 2));
     return;
   }
-  const lock = await acquireCoordinator(sql);
-  if (!lock.acquired) { console.log("Другой сборщик уже выполняется"); return; }
-  lockHeld = true;
   for (const job of parseJobs(args.jobs)) {
     if (stopping) break;
-    const run = await claimJob(sql, job, executor, { fallback: args.fallback, force: args.force,
-      revision: process.env.SCRAPE_REVISION || process.env.GITHUB_SHA || "unknown",
-      runUrl: process.env.GITHUB_RUN_ID ? `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null });
-    console.log(`[worker] ${job}: ${run.reason}`);
-    if (run.due) await execute(run, job, lock.pid);
-    // Re-evaluate priorities on the next timer tick; long guide runs must not
-    // queue several more imports ahead of the next hourly statistics check.
-    if (run.due && !args.force) break;
+    const catalog = job !== "stats" || slugs.length > 0;
+    let statsHeld = false;
+    try {
+      const lock = catalog ? await acquireCoordinator(sql) : await acquireStats(sql);
+      lockHeld = lock.acquired;
+      statsHeld = !catalog && lockHeld;
+      if (lockHeld && catalog && job === "stats") statsHeld = (await acquireStats(sql)).acquired;
+      if (!lockHeld || (job === "stats" && !statsHeld)) {
+        console.warn("[worker] %s: coordinator busy", job);
+        if (executor === "github" || args.force) process.exitCode = 75;
+        continue;
+      }
+      const run = await claimJob(sql, job, executor, { fallback: args.fallback, force: args.force,
+        revision: process.env.SCRAPE_REVISION || process.env.GITHUB_SHA || "unknown",
+        runUrl: process.env.GITHUB_RUN_ID ? `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null });
+      console.log(`[worker] ${job}: ${run.reason}`);
+      if (run.reason === "active-lease" && (executor === "github" || args.force)) process.exitCode = 75;
+      if (run.due) await execute(run, job, lock.pid);
+      if (run.due && !args.force) break;
+    } finally {
+      if (statsHeld) await releaseStats(sql);
+      if (catalog && lockHeld) await releaseCoordinator(sql);
+      lockHeld = false;
+    }
   }
 }
 
 try { await main(); }
 catch (error) { console.error(sanitizeLog(error.message)); process.exitCode = 1; }
 finally {
-  if (lockHeld) { lockHeld = false; try { await releaseCoordinator(sql); } catch { /* Connection may already be gone. */ } }
   await sql.end({ timeout: 5 });
 }

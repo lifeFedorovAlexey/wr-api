@@ -125,6 +125,7 @@ class UpdateTest(unittest.TestCase):
 
     def test_success_publishes_one_export_and_retains_new_pin(self):
         exports = []
+        published = []
         def command(args, env=None, timeout=60):
             if args[0] == 'systemctl':
                 return 'inactive\n'
@@ -132,11 +133,16 @@ class UpdateTest(unittest.TestCase):
                 release_id = next(a.split('=', 1)[1] for a in args if a.startswith('--release='))
                 self.snapshot(updater.EXPORT / 'releases' / release_id)
                 exports.append(release_id)
+            if args[0].endswith('publish-public-data.sh'):
+                self.assertEqual(len(args), 2)
+                self.assertRegex(args[1], r'^[0-9]{17}-[0-9]+$')
+                published.append(args[1])
             return ''
         with patch.object(updater, 'run', side_effect=command), patch.object(updater, 'clean_canaries'), \
                 patch.object(updater, 'database_smoke'):
             updater.install(self.manifest)
         self.assertEqual(len(exports), 1)
+        self.assertEqual(published, exports)
         self.assertIn(self.manifest['image'], (self.root / '.env').read_text())
         self.assertFalse(updater.JOURNAL.exists())
 
