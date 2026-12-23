@@ -25,4 +25,4 @@ CREATE TABLE IF NOT EXISTS scrape_runs (
 );
 CREATE INDEX IF NOT EXISTS scrape_runs_recent_idx ON scrape_runs (started_at DESC);
 CREATE INDEX IF NOT EXISTS scrape_runs_active_idx ON scrape_runs (heartbeat_at) WHERE status = 'running';
-INSERT INTO scrape_job_state (job) VALUES ('stats'), ('guides'), ('patch-notes') ON CONFLICT DO NOTHING;
+INSERT INTO scrape_job_state (job) VALUES ('stats'), ('patch-notes') ON CONFLICT DO NOTHING;

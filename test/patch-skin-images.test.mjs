@@ -281,3 +281,12 @@ test("resolves generic chroma collection labels through base gallery art", async
     globalThis.fetch = originalFetch;
   }
 });
+
+test("patch previews do not forward retired guide domains from stored asset proxies", () => {
+  const change = {
+    entityKind: "item", entitySlug: "item",
+    imageUrl: "/wr-api/api/assets/guide-item-item-image?src=https%3A%2F%2Fretired.example%2Fimage.png",
+  };
+  const guideEntities = new Map([["item:item", { imageUrl: "https://retired.example/image.png" }]]);
+  assert.equal(resolveChangeImageUrl(change, { guideEntities }), null);
+});

@@ -1,3 +1,4 @@
+import { isAllowedRemoteAssetUrl } from "../lib/remoteAssetPolicy.mjs";
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { db } from "../db/client.js";
@@ -153,7 +154,8 @@ export function resolveChangeImageUrl(row, catalog, env = process.env) {
   if (["item", "rune", "spell"].includes(row.entityKind) && row.entitySlug) {
     const kind = row.entityKind === "spell" ? "summonerSpell" : row.entityKind;
     const item = catalog.guideEntities.get(`${kind}:${row.entitySlug}`);
-    const sourceUrl = item?.tooltipImageUrl || item?.imageUrl || storedSource;
+    const sourceUrl = [item?.tooltipImageUrl, item?.imageUrl, storedSource].find(isAllowedRemoteAssetUrl);
+    if (!sourceUrl && storedSource) return null;
     if (sourceUrl) {
       const assetKey = buildGuideAssetKey("guide", kind, row.entitySlug, "image");
       return buildPublicGuideAssetPath(assetKey, sourceUrl);

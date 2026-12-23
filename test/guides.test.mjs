@@ -21,7 +21,7 @@ test("localizeRole normalizes common lane names", () => {
 test("summarizeGuide builds lightweight summary for list endpoint", () => {
   const summary = summarizeGuide({
     source: {
-      site: "wildriftfire",
+      site: "fixture",
       url: "https://example.com/guide/lux",
       contentHash: "abc123",
       fetchedAt: "2026-03-21T12:00:00.000Z",
@@ -124,8 +124,8 @@ test("collectGuideAssetTasks includes entity and ability assets with stable keys
       {
         kind: "item",
         slug: "iceborn-gauntlet",
-        imageUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet.webp",
-        tooltipImageUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet-detail.webp",
+        imageUrl: "https://cmsassets.rgpub.io/items/iceborn-gauntlet.webp",
+        tooltipImageUrl: "https://cmsassets.rgpub.io/items/iceborn-gauntlet-detail.webp",
       },
       {
         kind: "ability",
@@ -156,14 +156,14 @@ test("collectGuideAssetTasks includes entity and ability assets with stable keys
       slug: "iceborn-gauntlet",
       field: "image",
       assetKey: "guide-item-iceborn-gauntlet-image",
-      sourceUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet.webp",
+      sourceUrl: "https://cmsassets.rgpub.io/items/iceborn-gauntlet.webp",
     },
     {
       kind: "item",
       slug: "iceborn-gauntlet",
       field: "tooltip",
       assetKey: "guide-item-iceborn-gauntlet-tooltip",
-      sourceUrl: "https://www.wildriftfire.com/items/iceborn-gauntlet-detail.webp",
+      sourceUrl: "https://cmsassets.rgpub.io/items/iceborn-gauntlet-detail.webp",
     },
     {
       kind: "ability",
