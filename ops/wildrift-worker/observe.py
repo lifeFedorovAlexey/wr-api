@@ -84,6 +84,23 @@ def stop_owned_monitor():
         pass
 
 
+def run_observer(args, raw_path):
+    # Compose --rm may still be cleaning up after the atomic status write.
+    # Allow bounded cleanup only when this run has produced a file. Never
+    # accept a timed-out or non-zero process, even with valid JSON.
+    with subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
+        try:
+            try:
+                return child.wait(timeout=18)
+            except subprocess.TimeoutExpired:
+                if not raw_path.is_file():
+                    raise
+                return child.wait(timeout=6)
+        except BaseException:
+            child.kill()
+            raise
+
+
 def observe(path=STATE):
     previous = read_snapshot(path)
     raw_path = path.with_name('database-status.json')
@@ -96,9 +113,8 @@ def observe(path=STATE):
         if prepare_monitor():
             raw_path.unlink(missing_ok=True)
             launched = True
-            result = subprocess.run(['/usr/bin/docker', 'compose', 'run', '--rm', '-T', '--name', 'wildrift-monitor', 'observer'],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=18, check=False)
-            successful = result.returncode == 0
+            args = ['/usr/bin/docker', 'compose', 'run', '--rm', '-T', '--name', 'wildrift-monitor', 'observer']
+            successful = run_observer(args, raw_path) == 0
     except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
         pass
     if successful:
