@@ -78,6 +78,36 @@ async function main() {
   `;
 
   await client`
+    create table if not exists guide_capture_role_snapshots (
+      guide_slug text not null,
+      role text not null check (role in ('solo', 'jungle', 'mid', 'adc', 'support')),
+      match_patch text,
+      period text,
+      region text,
+      rank text,
+      record_status text not null,
+      source_kind text not null,
+      source_file text not null,
+      source_sha256 text not null,
+      captured_at timestamptz not null,
+      payload jsonb not null,
+      verified_mappings jsonb not null default '[]'::jsonb,
+      updated_at timestamptz not null default now(),
+      primary key (guide_slug, role)
+    );
+  `;
+
+  await client`
+    alter table guide_capture_role_snapshots
+    add column if not exists verified_mappings jsonb not null default '[]'::jsonb;
+  `;
+
+  await client`
+    create index if not exists guide_capture_role_snapshots_status_idx
+    on guide_capture_role_snapshots (record_status);
+  `;
+
+  await client`
     create table if not exists guide_variants (
       id serial primary key,
       guide_slug text not null,

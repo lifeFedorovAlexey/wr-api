@@ -235,6 +235,30 @@ export const guideBuildBreakdowns = pgTable("guide_build_breakdowns", {
   paragraphs: text("paragraphs").array(),
 });
 
+export const guideCaptureRoleSnapshots = pgTable(
+  "guide_capture_role_snapshots",
+  {
+    guideSlug: text("guide_slug").notNull(),
+    role: text("role").notNull(),
+    matchPatch: text("match_patch"),
+    period: text("period"),
+    region: text("region"),
+    rank: text("rank"),
+    recordStatus: text("record_status").notNull(),
+    sourceKind: text("source_kind").notNull(),
+    sourceFile: text("source_file").notNull(),
+    sourceSha256: text("source_sha256").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    payload: jsonb("payload").notNull(),
+    verifiedMappings: jsonb("verified_mappings").notNull().default([]),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    guideRolePk: primaryKey({ columns: [table.guideSlug, table.role] }),
+    statusIdx: index("guide_capture_role_snapshots_status_idx").on(table.recordStatus),
+  }),
+);
+
 export const guideVariants = pgTable(
   "guide_variants",
   {
