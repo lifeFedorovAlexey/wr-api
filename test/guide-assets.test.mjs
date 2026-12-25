@@ -232,6 +232,22 @@ test("createGuideAssetStore replaces an existing file when the source URL change
   }
 });
 
+test("createGuideAssetStore serves a uniquely named cached asset when its manifest entry is missing", async () => {
+  const assetsDir = await mkdtemp(path.join(os.tmpdir(), "wr-guide-assets-"));
+  const assetKey = buildGuideAssetKey("guide", "item", "void-staff", "image");
+  const finalPath = path.join(assetsDir, assetKey + ".png");
+
+  try {
+    await writeFile(finalPath, "cached-image");
+    await writeFile(path.join(assetsDir, "manifest.json"), "{}");
+    const guideAssetStore = await createGuideAssetStore({ GUIDE_ASSETS_DIR: assetsDir });
+
+    assert.equal(guideAssetStore.getCachedFilePath(assetKey), finalPath);
+    assert.equal(guideAssetStore.getCachedFilePath("../manifest"), null);
+  } finally {
+    await rm(assetsDir, { recursive: true, force: true });
+  }
+});
 test("createGuideAssetStore ignores retry cooldown in strict mode", async () => {
   const assetsDir = await mkdtemp(path.join(os.tmpdir(), "wr-guide-assets-"));
   const assetKey = buildGuideAssetKey("guide", "ksante", "passive", "ability");
